@@ -122,6 +122,8 @@ LIMIT 0, 10
     }
     
 """
+
+
 class TestConstructSearchQueryAql:
     def invoke(self, limit=10, matchpartial=False, offset=0, query='ghosts', lang='en', selected_languages=None):
         if selected_languages is None:
@@ -318,7 +320,7 @@ class TestGenerateAqlForComplexQuery:
 
 class TestPrepareAndGenerateAqlForVolpageFilter:
     @pytest.fixture
-    def query_param(self) -> dict:
+    def volpage_query_param(self) -> dict:
         return {
             'lang': 'en',
             'limit': 10,
@@ -328,17 +330,28 @@ class TestPrepareAndGenerateAqlForVolpageFilter:
             'selected_languages': ['en']
         }
 
-    def test_returns_modified_query_param(self, query_param):
+    @pytest.fixture
+    def non_volpage_query_param(self) -> dict:
+        return {
+            'lang': 'en',
+            'limit': 10,
+            'matchpartial': False,
+            'offset': 0,
+            'query': 'ghosts',
+            'selected_languages': ['en']
+        }
+
+    def test_returns_modified_query_param(self, volpage_query_param):
         new_query_param, _, _ = prepare_and_generate_aql_for_volpage_filter(
             search_aql='',
             aql_condition_part='',
-            query_param=query_param
+            query_param=volpage_query_param
         )
 
         assert new_query_param['query'] == 'Mn II 246'
 
-    def test_query_param_passed_is_also_changed(self, query_param):
-        old_query_param = query_param.copy()
+    def test_query_param_passed_is_also_changed(self, volpage_query_param):
+        old_query_param = volpage_query_param.copy()
 
         _, _, _ = prepare_and_generate_aql_for_volpage_filter(
             search_aql='',
@@ -348,25 +361,64 @@ class TestPrepareAndGenerateAqlForVolpageFilter:
 
         assert old_query_param['query'] == 'Mn II 246'
 
-    def test_search_aql_param_is_unchanged(self, query_param):
+    def test_search_aql_param_is_unchanged(self, volpage_query_param):
         search_aql_param = 'abc123'
 
         _, _, _ = prepare_and_generate_aql_for_volpage_filter(
             search_aql=search_aql_param,
             aql_condition_part='',
-            query_param=query_param
+            query_param=volpage_query_param
         )
 
         assert search_aql_param == 'abc123'
 
-    def test_returned_aql_has_many_lines(self, query_param):
+    def test_returned_aql_has_many_lines(self, volpage_query_param):
         _, search_aql_returned, _ = prepare_and_generate_aql_for_volpage_filter(
             search_aql='',
             aql_condition_part='',
-            query_param=query_param
+            query_param=volpage_query_param
         )
 
         assert len(search_aql_returned.splitlines()) == 40
+
+    def test_search_aql_unchanged_when_not_a_volpage_query(self, non_volpage_query_param):
+        search_aql_in = 'SOME SEARCH AQL'
+        aql_condition_part_in = 'SOME AQL CONDITION PART'
+
+        _, search_aql_out, _ = prepare_and_generate_aql_for_volpage_filter(
+            search_aql_in, aql_condition_part_in, non_volpage_query_param
+        )
+
+        assert search_aql_in == 'SOME SEARCH AQL'
+        assert search_aql_out == 'SOME SEARCH AQL'
+
+    def test_aql_condition_part_unchanged_when_not_a_volpage_query(self, non_volpage_query_param):
+        search_aql_in = 'SOME SEARCH AQL'
+        aql_condition_part_in = 'AQL_CONDITION_PART'
+
+        _, _, aql_condition_part_out = prepare_and_generate_aql_for_volpage_filter(
+            search_aql_in, aql_condition_part_in, non_volpage_query_param
+        )
+
+        assert aql_condition_part_in == 'AQL_CONDITION_PART'
+        assert aql_condition_part_out == 'AQL_CONDITION_PART'
+
+    def test_search_aql_discarded_when_volpage_query(self, volpage_query_param):
+        _, search_aql_out, _ = prepare_and_generate_aql_for_volpage_filter(
+            'SOME SEARCH AQL', 'SOME AQL CONDITION PART', volpage_query_param
+        )
+
+        assert 'SOME SEARCH AQL' not in search_aql_out
+
+    def test_aql_condition_part_unchanged_when_volpage_query(self, volpage_query_param):
+        aql_condition_part_in = 'SOME AQL CONDITION PART'
+
+        _, _, aql_condition_part_out = prepare_and_generate_aql_for_volpage_filter(
+            'SOME SEARCH AQL', aql_condition_part_in, volpage_query_param
+        )
+
+        assert aql_condition_part_in == 'SOME AQL CONDITION PART'
+        assert aql_condition_part_out == 'SOME AQL CONDITION PART'
 
 
 class TestGenerateAqlForVolpageFilter:
