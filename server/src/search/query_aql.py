@@ -117,6 +117,55 @@ def construct_search_query_aql(
     return aql_condition_part, bind_param, search_aql
 
 
+def generate_general_query_aql(
+    query,
+    limit,
+    offset,
+    matchpartial,
+    selected_languages
+):
+    aql_condition_part = '''
+    SEARCH (PHRASE(d.content, @query, "common_text")
+        OR PHRASE(d.name, @query, "common_text")
+        OR d.uid == @query
+    '''
+    aql_condition_part += f'OR ANALYZER(LIKE(d.name, "%{query.lower()}%"), "normalize") '
+
+    if matchpartial == 'true':
+        aql_condition_part += (
+            f'OR LIKE(d.volpage, "%{query}%") '
+            f'OR LIKE(d.name, "%{query}%") '
+            f'OR ANALYZER(LIKE(d.name, "%{query.lower()}%"), "normalize") '
+            f'OR ANALYZER(LIKE(d.segmented_text, "%{query.lower()}%"), "normalize") '
+            f'OR ANALYZER(LIKE(d.name, "%{unidecode(query.lower())}%"), "normalize") '
+            f'OR ANALYZER(LIKE(d.segmented_text, "%{unidecode(query.lower())}%"), "normalize") '
+        )
+        if possible_pali_words := [query]:
+            aql_condition_part += ''' OR ('''
+            for pali_word in possible_pali_words:
+                aql_condition_part += (
+                    f'LIKE(d.segmented_text, "%{pali_word}%") OR '
+                    f'LIKE(d.segmented_text, "%{unidecode(pali_word)}%") OR '
+                )
+            aql_condition_part = aql_condition_part[:-4]
+            aql_condition_part += '''))'''
+    else:
+        aql_condition_part += ''')'''
+
+    aql_condition_part += get_filter_part_for_aql(matchpartial)
+    aql_condition_part += get_lang_condition_for_aql(selected_languages)
+
+    full_aql = (
+            AQL_INSTANT_SEARCH_FIRST_PART +
+            aql_condition_part + '\n' +
+            get_sort_part_for_aql() + '\n' +
+            get_limit_part_for_aql(limit, offset) + '\n' +
+            get_return_part_for_aql(True) + '\n'
+    )
+
+    return full_aql, aql_condition_part
+
+
 def generate_aql_based_on_query(search_aql, aql_condition_part, query_param):
     search_aql, aql_condition_part = \
         prepare_and_generate_aql_for_not_operator(
@@ -898,56 +947,6 @@ def generate_aql_for_lang_filter(lang, keyword_list, operator, query_param):
     )
 
     return full_aql, aql_condition_part
-
-
-def generate_general_query_aql(
-    query,
-    limit,
-    offset,
-    matchpartial,
-    selected_languages
-):
-    aql_condition_part = '''
-    SEARCH (PHRASE(d.content, @query, "common_text")
-        OR PHRASE(d.name, @query, "common_text")
-        OR d.uid == @query
-    '''
-    aql_condition_part += f'OR ANALYZER(LIKE(d.name, "%{query.lower()}%"), "normalize") '
-
-    if matchpartial == 'true':
-        aql_condition_part += (
-            f'OR LIKE(d.volpage, "%{query}%") '
-            f'OR LIKE(d.name, "%{query}%") '
-            f'OR ANALYZER(LIKE(d.name, "%{query.lower()}%"), "normalize") '
-            f'OR ANALYZER(LIKE(d.segmented_text, "%{query.lower()}%"), "normalize") '
-            f'OR ANALYZER(LIKE(d.name, "%{unidecode(query.lower())}%"), "normalize") '
-            f'OR ANALYZER(LIKE(d.segmented_text, "%{unidecode(query.lower())}%"), "normalize") '
-        )
-        if possible_pali_words := [query]:
-            aql_condition_part += ''' OR ('''
-            for pali_word in possible_pali_words:
-                aql_condition_part += (
-                    f'LIKE(d.segmented_text, "%{pali_word}%") OR '
-                    f'LIKE(d.segmented_text, "%{unidecode(pali_word)}%") OR '
-                )
-            aql_condition_part = aql_condition_part[:-4]
-            aql_condition_part += '''))'''
-    else:
-        aql_condition_part += ''')'''
-
-    aql_condition_part += get_filter_part_for_aql(matchpartial)
-    aql_condition_part += get_lang_condition_for_aql(selected_languages)
-
-    full_aql = (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_sort_part_for_aql() + '\n' +
-            get_limit_part_for_aql(limit, offset) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-    return full_aql, aql_condition_part
-
 
 def is_complex_query(query_conditions):
     return ('author' in query_conditions or 'collection' in query_conditions) \
