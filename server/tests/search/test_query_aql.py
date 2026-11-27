@@ -4,7 +4,7 @@ from common.utils import current_app
 from search.query_aql import construct_search_query_aql, extract_query_conditions, is_complex_query, \
     extract_rest_keywords, generate_aql_for_complex_query, prepare_and_generate_aql_for_volpage_filter, \
     generate_aql_for_volpage_filter, generate_aql_for_lang_filter, generate_general_query_aql, get_filter_part_for_aql, \
-    get_limit_part_for_aql, get_lang_condition_for_aql
+    get_limit_part_for_aql, get_lang_condition_for_aql, prepare_and_generate_aql_for_reference_filter
 from compare import changes, Replaced
 
 GENERAL_QUERY_AQL = """\
@@ -89,7 +89,6 @@ LIMIT 0, 10
     
 """
 
-
 TITLE_QUERY_AQL = """\
 FOR d IN instant_search 
         SEARCH PHRASE(d.name, @query, "common_text")
@@ -125,7 +124,7 @@ LIMIT 0, 10
 
 
 class TestConstructSearchQueryAql:
-    def invoke(self, limit=10, matchpartial=False, offset=0, query='ghosts', lang='en', selected_languages=None):
+    def invoke(self, limit=10, matchpartial='False', offset=0, query='ghosts', lang='en', selected_languages=None):
         if selected_languages is None:
             selected_languages = ['en']
 
@@ -168,8 +167,10 @@ class TestConstructSearchQueryAql:
         _, _, search_aql = self.invoke(query='goblins')
         assert changes(GENERAL_QUERY_AQL, search_aql) == [
             Replaced(
-                before=['    OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") ) ' "FILTER d.is_segmented != True   AND (d.lang IN ['en'] OR d.is_root==null)"],
-                after=['    OR ANALYZER(LIKE(d.name, "%goblins%"), "normalize") ) ' "FILTER d.is_segmented != True   AND (d.lang IN ['en'] OR d.is_root==null)"]
+                before=[
+                    '    OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") ) ' "FILTER d.is_segmented != True   AND (d.lang IN ['en'] OR d.is_root==null)"],
+                after=[
+                    '    OR ANALYZER(LIKE(d.name, "%goblins%"), "normalize") ) ' "FILTER d.is_segmented != True   AND (d.lang IN ['en'] OR d.is_root==null)"]
             )
         ]
 
@@ -197,8 +198,10 @@ class TestConstructSearchQueryAql:
         _, _, after = self.invoke(query='by:sujato cat OR dog')
         assert changes(before, after) == [
             Replaced(
-                before=['        (PHRASE(d.content, "cat", "common_text") OR LIKE(d.segmented_text, "%cat%") OR ANALYZER(LIKE(d.segmented_text, "%cat%"), "normalize") OR ANALYZER(LIKE(d.name, "%cat%"), "normalize") OR ANALYZER(LIKE(d.segmented_text, "%cat%"), "normalize") OR ANALYZER(LIKE(d.name, "%cat%"), "normalize") OR d.uid == "cat" OR PHRASE(d.name,  "cat", "common_text"))'],
-                after=['        (PHRASE(d.content, "cat", "common_text") OR LIKE(d.segmented_text, "%cat%") OR ANALYZER(LIKE(d.segmented_text, "%cat%"), "normalize") OR ANALYZER(LIKE(d.name, "%cat%"), "normalize") OR ANALYZER(LIKE(d.segmented_text, "%cat%"), "normalize") OR ANALYZER(LIKE(d.name, "%cat%"), "normalize") OR d.uid == "cat" OR PHRASE(d.name,  "cat", "common_text")) OR (PHRASE(d.content, "dog", "common_text") OR LIKE(d.segmented_text, "%dog%") OR ANALYZER(LIKE(d.segmented_text, "%dog%"), "normalize") OR ANALYZER(LIKE(d.name, "%dog%"), "normalize") OR ANALYZER(LIKE(d.segmented_text, "%dog%"), "normalize") OR ANALYZER(LIKE(d.name, "%dog%"), "normalize") OR d.uid == "dog" OR PHRASE(d.name,  "dog", "common_text"))']
+                before=[
+                    '        (PHRASE(d.content, "cat", "common_text") OR LIKE(d.segmented_text, "%cat%") OR ANALYZER(LIKE(d.segmented_text, "%cat%"), "normalize") OR ANALYZER(LIKE(d.name, "%cat%"), "normalize") OR ANALYZER(LIKE(d.segmented_text, "%cat%"), "normalize") OR ANALYZER(LIKE(d.name, "%cat%"), "normalize") OR d.uid == "cat" OR PHRASE(d.name,  "cat", "common_text"))'],
+                after=[
+                    '        (PHRASE(d.content, "cat", "common_text") OR LIKE(d.segmented_text, "%cat%") OR ANALYZER(LIKE(d.segmented_text, "%cat%"), "normalize") OR ANALYZER(LIKE(d.name, "%cat%"), "normalize") OR ANALYZER(LIKE(d.segmented_text, "%cat%"), "normalize") OR ANALYZER(LIKE(d.name, "%cat%"), "normalize") OR d.uid == "cat" OR PHRASE(d.name,  "cat", "common_text")) OR (PHRASE(d.content, "dog", "common_text") OR LIKE(d.segmented_text, "%dog%") OR ANALYZER(LIKE(d.segmented_text, "%dog%"), "normalize") OR ANALYZER(LIKE(d.name, "%dog%"), "normalize") OR ANALYZER(LIKE(d.segmented_text, "%dog%"), "normalize") OR ANALYZER(LIKE(d.name, "%dog%"), "normalize") OR d.uid == "dog" OR PHRASE(d.name,  "dog", "common_text"))']
             )
         ]
 
@@ -431,7 +434,71 @@ class TestGenerateAqlForVolpageFilter:
             first_part_of_volpage='Mn'
         )
 
-        assert len(aql.splitlines()) == 40
+        assert ('PHRASE(d.volpage, "Mn II 244", "common_text") OR '
+                'PHRASE(d.alt_volpage, "Mn II 244", "common_text")') in aql
+
+
+class TestPrepareAndGenerateAqlForReferenceFilter:
+    @pytest.fixture
+    def reference_query_param(self) -> dict:
+        return {
+            'lang': 'en',
+            'limit': 10,
+            'matchpartial': False,
+            'offset': 0,
+            'query': 'ref:abc123',
+            'selected_languages': ['en']
+        }
+
+    @pytest.fixture
+    def non_reference_query_param(self) -> dict:
+        return {
+            'lang': 'en',
+            'limit': 10,
+            'matchpartial': False,
+            'offset': 0,
+            'query': 'ghosts',
+            'selected_languages': ['en']
+        }
+
+    def test_search_aql_unchanged_when_not_a_reference_query(self, non_reference_query_param):
+        search_aql_in = 'SOME SEARCH AQL'
+        aql_condition_part_in = 'SOME AQL CONDITION PART'
+
+        _, search_aql_out, _ = prepare_and_generate_aql_for_reference_filter(
+            search_aql_in, aql_condition_part_in, non_reference_query_param
+        )
+
+        assert search_aql_in == 'SOME SEARCH AQL'
+        assert search_aql_out == 'SOME SEARCH AQL'
+
+    def test_aql_condition_part_unchanged_when_not_a_reference_query(self, non_reference_query_param):
+        search_aql_in = 'SOME SEARCH AQL'
+        aql_condition_part_in = 'AQL_CONDITION_PART'
+
+        _, _, aql_condition_part_out = prepare_and_generate_aql_for_reference_filter(
+            search_aql_in, aql_condition_part_in, non_reference_query_param
+        )
+
+        assert aql_condition_part_in == 'AQL_CONDITION_PART'
+        assert aql_condition_part_out == 'AQL_CONDITION_PART'
+
+    def test_search_aql_discarded_when_reference_query(self, reference_query_param):
+        _, search_aql_out, _ = prepare_and_generate_aql_for_reference_filter(
+            'SOME SEARCH AQL', 'SOME AQL CONDITION PART', reference_query_param
+        )
+
+        assert 'SOME SEARCH AQL' not in search_aql_out
+
+    def test_aql_condition_part_unchanged_when_reference_query(self, reference_query_param):
+        aql_condition_part_in = 'SOME AQL CONDITION PART'
+
+        _, _, aql_condition_part_out = prepare_and_generate_aql_for_volpage_filter(
+            'SOME SEARCH AQL', aql_condition_part_in, reference_query_param
+        )
+
+        assert aql_condition_part_in == 'SOME AQL CONDITION PART'
+        assert aql_condition_part_out == 'SOME AQL CONDITION PART'
 
 
 class TestGenerateAqlForLangFilter:
@@ -482,47 +549,58 @@ class TestGenerateAqlForLangFilter:
 
 
 class TestGenerateGeneralQueryAql:
-    def test_aql_condition_part(self):
-        _, aql_condition_part = generate_general_query_aql(
-            query='ghosts',
-            limit=10,
-            offset=0,
-            matchpartial=False,
-            selected_languages=['en'],
+    def invoke(self,
+               query='ghosts', limit=10, offset=0, matchpartial='False', selected_languages=None
+               ) -> tuple[str, str]:
+        if selected_languages is None:
+            selected_languages = ['en']
+        return generate_general_query_aql(
+            query=query,
+            limit=limit,
+            offset=offset,
+            matchpartial=matchpartial,
+            selected_languages=selected_languages,
         )
 
-        lines = [line.strip() for line in aql_condition_part.splitlines() if len(line)]
+    @pytest.fixture
+    def simple_query_full_aql(self) -> str:
+        return self.invoke()[0]
 
-        assert lines == [
-            'SEARCH (PHRASE(d.content, @query, "common_text")',
-            'OR PHRASE(d.name, @query, "common_text")',
-            'OR d.uid == @query',
-            'OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") ) FILTER d.is_segmented '
-            "!= True   AND (d.lang IN ['en'] OR d.is_root==null)"
-        ]
+    @pytest.fixture
+    def simple_query_aql_condition_part(self) -> str:
+        return self.invoke()[1]
 
-    def test_match_partial(self):
-        _, aql_condition_part = generate_general_query_aql(
-            query='ghosts',
-            limit=10,
-            offset=0,
-            matchpartial='true',
-            selected_languages=['en'],
+    def test_aql_condition_part(self, simple_query_aql_condition_part):
+        assert simple_query_aql_condition_part == (
+            '\n'
+            '    SEARCH (PHRASE(d.content, @query, "common_text")\n'
+            '        OR PHRASE(d.name, @query, "common_text")\n'
+            '        OR d.uid == @query\n'
+            '    OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") ) FILTER '
+            "d.is_segmented != True   AND (d.lang IN ['en'] OR d.is_root==null) "
         )
 
-        lines = [line.strip() for line in aql_condition_part.splitlines() if len(line)]
-
-        assert lines == [
-            'SEARCH (PHRASE(d.content, @query, "common_text")',
-            'OR PHRASE(d.name, @query, "common_text")',
-            'OR d.uid == @query',
-            'OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") OR LIKE(d.volpage, '
-            '"%ghosts%") OR LIKE(d.name, "%ghosts%") OR ANALYZER(LIKE(d.name, '
-            '"%ghosts%"), "normalize") OR ANALYZER(LIKE(d.segmented_text, "%ghosts%"), '
-            '"normalize") OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") OR '
-            'ANALYZER(LIKE(d.segmented_text, "%ghosts%"), "normalize")  OR '
-            '(LIKE(d.segmented_text, "%ghosts%") OR LIKE(d.segmented_text, "%ghosts%"))) '
-            "FILTER d.is_segmented == True  AND (d.lang IN ['en'] OR d.is_root==null)"
+    def test_aql_condition_part_with_match_partial(self, simple_query_aql_condition_part):
+        _, aql_condition_part = self.invoke(matchpartial='true')
+        assert changes(simple_query_aql_condition_part, aql_condition_part) == [
+            Replaced(
+                before=[
+                    '    OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") ) '
+                    "FILTER d.is_segmented != True   AND (d.lang IN ['en'] OR "
+                    'd.is_root==null)'
+                ],
+                after=[
+                    '    OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") OR '
+                    'LIKE(d.volpage, "%ghosts%") OR LIKE(d.name, "%ghosts%") OR '
+                    'ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") OR '
+                    'ANALYZER(LIKE(d.segmented_text, "%ghosts%"), "normalize") OR '
+                    'ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") OR '
+                    'ANALYZER(LIKE(d.segmented_text, "%ghosts%"), "normalize")  '
+                    'OR (LIKE(d.segmented_text, "%ghosts%") OR '
+                    'LIKE(d.segmented_text, "%ghosts%"))) FILTER d.is_segmented '
+                    "== True  AND (d.lang IN ['en'] OR d.is_root==null)"
+                ]
+            )
         ]
 
 
