@@ -4,7 +4,8 @@ from common.utils import current_app
 from search.query_aql import construct_search_query_aql, extract_query_conditions, is_complex_query, \
     extract_rest_keywords, generate_aql_for_complex_query, prepare_and_generate_aql_for_volpage_filter, \
     generate_aql_for_volpage_filter, generate_aql_for_lang_filter, generate_general_query_aql, get_filter_part_for_aql, \
-    get_limit_part_for_aql, get_lang_condition_for_aql, prepare_and_generate_aql_for_reference_filter
+    get_limit_part_for_aql, get_lang_condition_for_aql, prepare_and_generate_aql_for_reference_filter, \
+    generate_aql_by_collection
 from compare import changes, Replaced
 
 GENERAL_QUERY_AQL = """\
@@ -205,7 +206,7 @@ class TestConstructSearchQueryAql:
             )
         ]
 
-    def test_lang_filter_needs_flask(self):
+    def test_lang_filter_(self):
         with current_app().app_context():
             _, _, search_aql = self.invoke(query='lang:en ghosts')
             assert search_aql == LANGUAGE_QUERY_AQL
@@ -213,6 +214,34 @@ class TestConstructSearchQueryAql:
     def test_title_filter(self):
         _, _, search_aql = self.invoke(query='title:dog')
         assert search_aql == TITLE_QUERY_AQL
+
+    def test_collection_filter(self):
+        _, _, search_aql_without_collection = self.invoke(query='ghosts')
+        _, _, search_aql_with_collection = self.invoke(query='in:mn ghosts')
+        assert changes(search_aql_without_collection, search_aql_with_collection) == [
+            Replaced(
+                before=[
+                    '    SEARCH (PHRASE(d.content, @query, "common_text")',
+                    '        OR PHRASE(d.name, @query, "common_text")',
+                    '        OR d.uid == @query',
+                    '    OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") ) '
+                    "FILTER d.is_segmented != True   AND (d.lang IN ['en'] OR "
+                    'd.is_root==null)'
+                ],
+                after=[
+                    '        SEARCH ((PHRASE(d.content, @query, "common_text") OR',
+                    '        (PHRASE(d.content, "ghosts", "common_text") OR '
+                    'LIKE(d.segmented_text, "%ghosts%") OR '
+                    'ANALYZER(LIKE(d.segmented_text, "%ghosts%"), "normalize") OR '
+                    'ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") OR '
+                    'ANALYZER(LIKE(d.segmented_text, "%ghosts%"), "normalize") OR '
+                    'ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") OR d.uid == '
+                    '"ghosts" OR PHRASE(d.name,  "ghosts", "common_text"))',
+                    '        )',
+                    ''
+                ]
+            )
+        ]
 
 
 class TestExtractQueryConditions:
@@ -227,6 +256,9 @@ class TestExtractQueryConditions:
 
     def test_extracts_collection(self):
         assert extract_query_conditions('in:dn') == {'collection': 'dn'}
+
+    def test_makes_a_complex_query_when_in_collection_with_keyword(self):
+        assert extract_query_conditions('in:dn cat') == {'collection': 'dn', 'or': ['cat']}
 
     def test_extracts_or(self):
         assert extract_query_conditions('in:dn dog OR cat') == {'collection': 'dn', 'or': ['dog', 'cat']}
@@ -305,19 +337,24 @@ class TestExtractRestKeywords:
 
 
 class TestGenerateAqlForComplexQuery:
+    def invoke(self, query_conditions=None, query_param=None):
+        if query_param is None:
+            query_param = {
+                'query': 'by:sujato cat OR dog',
+                'lang': 'en',
+                'limit': 10,
+                'offset': 0,
+                'matchpartial': 'False',
+                'selected_languages': ['en']
+            }
+
+        if query_conditions is None:
+            query_conditions = {'author': 'sujato', 'or': ['cat', 'dog']}
+
+        return generate_aql_for_complex_query(query_conditions, query_param)
+
     def test_bind_param(self):
-        query_conditions = {'author': 'sujato', 'or': ['cat', 'dog']}
-
-        query_param = {
-            'lang': 'en',
-            'limit': 10,
-            'matchpartial': False,
-            'offset': 0,
-            'query': 'by:sujato cat OR dog',
-            'selected_languages': ['en']
-        }
-
-        bind_param, _, _ = generate_aql_for_complex_query(query_conditions, query_param)
+        bind_param, _, _ = self.invoke()
         assert bind_param == {'lang': 'en', 'query': 'by:sujato cat OR dog'}
 
 
@@ -629,3 +666,18 @@ def test_get_limit_part_for_aql():
 )
 def test_lang_condition_for_aql(selected_languages, aql):
     assert get_lang_condition_for_aql(selected_languages) == aql
+
+
+class TestGenerateAqlByCollection:
+    def invoke(self, search_aql='SEARCH_AQL', aql_condition_part='AQL_CONDITION_PART', query_param=None):
+        if query_param is None:
+            query_param = {
+                'query': 'ghosts',
+                'lang': 'en',
+                'limit': 10,
+                'offset': 0,
+                'matchpartial': 'False',
+                'selected_languages': ['en']
+            }
+
+        return generate_aql_by_collection(search_aql, aql_condition_part, query_param)
