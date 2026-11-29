@@ -590,6 +590,43 @@ def generate_aql_for_volpage_filter(possible_volpages, first_part_of_volpage):
     return aql
 
 
+def format_volpage(volpage):
+    return re.sub(r'[^a-zA-Z0-9]', ' ', volpage)
+
+
+def standardization_volpage(volpage):
+    parts = volpage.split()
+    if len(parts) < 3:
+        return volpage
+    parts[0] = "PTS "
+    parts[1] = roman_to_int(parts[1])
+    parts[2] = f".{parts[2]}"
+    return "{}{}{}".format(*parts)
+
+
+def roman_to_int(roman):
+    roman_dict = {
+        "I": 1,
+        "V": 5,
+        "X": 10,
+        "L": 50,
+        "C": 100,
+        "D": 500,
+        "M": 1000
+    }
+    result = 0
+    for i in range(len(roman)):
+        if (
+            i == len(roman) - 1 or
+            roman_dict[roman[i].upper()] >= roman_dict[roman[i + 1].upper()]
+        ):
+            if roman[i].upper() in roman_dict:
+                result += roman_dict[roman[i].upper()]
+        elif roman[i].upper() in roman_dict:
+            result -= roman_dict[roman[i].upper()]
+    return result
+
+
 def prepare_and_generate_aql_for_reference_filter(search_aql, aql_condition_part, query_param):
     if query_param['query'].startswith(constant.CMD_REFERENCE):
         query = query_param['query'][len(constant.CMD_REFERENCE):].strip()
@@ -730,43 +767,6 @@ def _extract_params_by_operator(rest_param, operator, result, key):
     param_list = rest_param.split(operator)
     param_list = [x.strip() for x in param_list]
     result[key] = param_list
-
-
-def format_volpage(volpage):
-    return re.sub(r'[^a-zA-Z0-9]', ' ', volpage)
-
-
-def standardization_volpage(volpage):
-    parts = volpage.split()
-    if len(parts) < 3:
-        return volpage
-    parts[0] = "PTS "
-    parts[1] = roman_to_int(parts[1])
-    parts[2] = f".{parts[2]}"
-    return "{}{}{}".format(*parts)
-
-
-def roman_to_int(roman):
-    roman_dict = {
-        "I": 1,
-        "V": 5,
-        "X": 10,
-        "L": 50,
-        "C": 100,
-        "D": 500,
-        "M": 1000
-    }
-    result = 0
-    for i in range(len(roman)):
-        if (
-            i == len(roman) - 1 or
-            roman_dict[roman[i].upper()] >= roman_dict[roman[i + 1].upper()]
-        ):
-            if roman[i].upper() in roman_dict:
-                result += roman_dict[roman[i].upper()]
-        elif roman[i].upper() in roman_dict:
-            result -= roman_dict[roman[i].upper()]
-    return result
 
 
 def get_filter_part_for_aql(matchpartial):
