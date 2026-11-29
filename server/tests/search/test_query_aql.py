@@ -243,6 +243,27 @@ class TestConstructSearchQueryAql:
             )
         ]
 
+    def test_complex_vs_simple_query_changes_search_aql(self):
+        with current_app().app_context():
+            _, _, search_aql_simple = self.invoke(query='ghosts OR goblins')
+            _, _, search_aql_complex = self.invoke(query='by:sujato ghosts OR goblins')
+            assert changes(search_aql_simple, search_aql_complex) == [
+                Replaced(
+                    before=[
+                        'FOR d IN instant_search SEARCH @query == 1 OR '
+                        '(PHRASE(d.content, "ghosts", "common_text") OR '
+                        'ANALYZER(LIKE(d.segmented_text, "%ghosts%"), "normalize")) '
+                        'OR (PHRASE(d.content, "goblins", "common_text") OR '
+                        'ANALYZER(LIKE(d.segmented_text, "%goblins%"), "normalize")) '
+                        "FILTER d.is_segmented != True   AND (d.lang IN ['en'] OR "
+                        'd.is_root==null)'
+                    ],
+                    after=[
+                        'FOR d IN instant_search'
+                    ]
+                )
+            ]
+
 
 class TestExtractQueryConditions:
     def test_empty_when_no_conditions(self):
