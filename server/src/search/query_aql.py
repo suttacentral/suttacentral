@@ -221,76 +221,286 @@ def generate_aql_based_on_query(search_aql, aql_condition_part, query_param):
     return bind_param, search_aql, aql_condition_part
 
 
-def extract_query_conditions(param):
-    param = re.sub(r'(\w+): ', r'\1:', param)
-    result = {}
-    author = re.search(f"{constant.CMD_BY}([\w-]+)", param)
-    if author:
-        result["author"] = author[1].strip()
-    collection = re.search(f"{constant.CMD_IN}([\w-]+)", param)
-    if collection:
-        result["collection"] = collection[1].strip()
-
-    if author or collection:
-        extract_rest_keywords(result, param)
-
-    if 'or' in result and len(result['or']) == 1 and result['or'][0] == '':
-        del result['or']
-
-    if 'and' in result and len(result['and']) == 1 and result['and'][0] == '':
-        del result['and']
-
-    return result
+def prepare_and_generate_aql_for_and_operator(search_aql, aql_condition_part, query_param):
+    if constant.OPERATOR_AND in query_param['query']:
+        query_list = query_param['query'].split(constant.OPERATOR_AND)
+        search_aql, aql_condition_part = generate_aql_for_and_operator(
+            query_list, query_param)
+    return search_aql, aql_condition_part
 
 
-def extract_rest_keywords(result, param):
-    """
-    Note:
-        This assumes only a single author filter is specified.  This function
-        will silently clobber any additional author filters.  Ditto for
-        collection.  Update extract_query_conditions if/when we want to handle
-        multiple authors or collections, or raise an error when #2978 exists.
-    """
-    rest_param = ''
-    param_tokens = param.split()
-    for term in param.split():
-        if term.startswith(constant.CMD_BY) or term.startswith(constant.CMD_IN):
-            param_tokens.remove(term)
-    rest_param = ' '.join(param_tokens)
+def generate_aql_for_and_operator(keywords, query_param):
+    contains_special_command = any(cmd in query_param['query'] for cmd in [
+        constant.CMD_LIST_AUTHORS, constant.CMD_VOLPAGE, constant.CMD_IN,
+        constant.CMD_AUTHOR, constant.CMD_BY, constant.CMD_TITLE,
+        constant.CMD_LANG, constant.CMD_REFERENCE, constant.CMD_LIST
+    ])
 
-    # if (
-    #     not rest_param.startswith("'")
-    #     and not rest_param.startswith('"')
-    #     and 'OR' not in rest_param
-    #     and 'AND' not in rest_param
-    #     and 'NOT' not in rest_param
-    #     and ' ' in rest_param
-    # ):
-    #     rest_param = rest_param.replace(' ', ' AND ')
+    contains_special_operator = any(op in query_param['query'] for op in [
+        constant.OPERATOR_NOT, constant.OPERATOR_AND, constant.OPERATOR_OR
+    ])
 
-    # if (rest_param.startswith("'") or rest_param.startswith('"')):
-    #     rest_param = rest_param[1:-1]
-
-    if 'OR' in rest_param:
-        operator = constant.OPERATOR_OR
-        _extract_params_by_operator(rest_param, operator, result, "or")
-    elif 'AND' in rest_param:
-        operator = constant.OPERATOR_AND
-        _extract_params_by_operator(rest_param, operator, result, "and")
-    elif 'NOT' in rest_param:
-        or_param_list = [rest_param.split('NOT')[0].strip()]
-        not_param_list = [rest_param.split('NOT')[1].strip()]
-        result["or"] = or_param_list
-        result["not"] = not_param_list
+    if contains_special_command or contains_special_operator:
+        aql_condition_part = '''
+        SEARCH @query == 1 OR
+        '''
     else:
-        or_param_list = [rest_param.strip()]
-        result["or"] = or_param_list
+        aql_condition_part = '''
+        SEARCH PHRASE(d.content, @query, "common_text") OR
+        '''
+
+    keyword_conditions = []
+    for keyword in keywords:
+        keyword_clean = keyword.split(constant.OPERATOR_NOT)[0].strip() if constant.OPERATOR_NOT in keyword else keyword
+
+        condition = (
+            f'(PHRASE(d.content, "{keyword_clean}", "common_text") OR '
+            f'ANALYZER(LIKE(d.segmented_text, "%{keyword_clean.lower()}%"), "normalize")'
+        )
+
+        if unidecode(keyword_clean.lower()) != keyword_clean.lower() and not is_chinese(keyword_clean):
+            condition += f' OR ANALYZER(LIKE(d.segmented_text, "%{unidecode(keyword_clean.lower())}%"), "normalize")'
+
+        condition += ')'
+        keyword_conditions.append(condition)
+
+    if keyword_conditions:
+        aql_condition_part += ' AND '.join(keyword_conditions)
+
+    if not_keywords := extract_not_param(query_param['query']):
+        aql_condition_part += get_not_part_for_aql(not_keywords)
+
+    aql_condition_part += get_filter_part_for_aql(query_param['matchpartial'])
+    aql_condition_part += get_lang_condition_for_aql(query_param['selected_languages'])
+
+    full_aql = (
+            AQL_INSTANT_SEARCH_FIRST_PART +
+            aql_condition_part + '\n' +
+            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
+            get_return_part_for_aql(True) + '\n'
+    )
+
+    return full_aql, aql_condition_part
 
 
-def _extract_params_by_operator(rest_param, operator, result, key):
-    param_list = rest_param.split(operator)
-    param_list = [x.strip() for x in param_list]
-    result[key] = param_list
+def prepare_and_generate_aql_for_or_operator(search_aql, aql_condition_part, query_param):
+    if constant.OPERATOR_OR in query_param['query']:
+        query_list = query_param['query'].split(constant.OPERATOR_OR)
+        search_aql, aql_condition_part = generate_aql_for_multi_keyword(
+            query_list, query_param)
+    return search_aql, aql_condition_part
+
+
+def generate_aql_for_multi_keyword(keywords, query_param):
+    """
+    Generate AQL query conditions based on multiple keywords
+
+    parameters:
+        keywords (list): Keyword list
+        query_param (dict): Query parameter dictionary
+
+    returns:
+        tuple: (Complete AQL query, AQL condition part)
+    """
+
+    contains_special_command = any(cmd in query_param['query'] for cmd in [
+        constant.CMD_LIST_AUTHORS, constant.CMD_VOLPAGE, constant.CMD_IN,
+        constant.CMD_BY, constant.CMD_TITLE,
+        constant.CMD_LANG, constant.CMD_REFERENCE, constant.CMD_LIST
+    ])
+
+    contains_special_operator = any(op in query_param['query'] for op in [
+        constant.OPERATOR_NOT, constant.OPERATOR_AND, constant.OPERATOR_OR
+    ])
+
+    if contains_special_command or contains_special_operator:
+        aql_condition_part = 'SEARCH @query == 1 OR '
+    else:
+        aql_condition_part = 'SEARCH PHRASE(d.content, @query, "common_text") OR\n'
+
+    keyword_conditions = []
+    for keyword in keywords:
+        keyword_clean = keyword.split(constant.OPERATOR_NOT)[0].strip() if constant.OPERATOR_NOT in keyword else keyword
+
+        condition = (
+            f'(PHRASE(d.content, "{keyword_clean}", "common_text") OR '
+            f'ANALYZER(LIKE(d.segmented_text, "%{keyword_clean.lower()}%"), "normalize")'
+        )
+
+        if unidecode(keyword_clean.lower()) != keyword_clean.lower() and not is_chinese(keyword_clean):
+            condition += f' OR ANALYZER(LIKE(d.segmented_text, "%{unidecode(keyword_clean.lower())}%"), "normalize")'
+
+        condition += ')'
+        keyword_conditions.append(condition)
+
+    if keyword_conditions:
+        aql_condition_part += ' OR '.join(keyword_conditions)
+
+    if not_keywords := extract_not_param(query_param['query']):
+        aql_condition_part += get_not_part_for_aql(not_keywords)
+
+    aql_condition_part += get_filter_part_for_aql(query_param['matchpartial'])
+    aql_condition_part += get_lang_condition_for_aql(query_param['selected_languages'])
+
+    full_aql = (
+            AQL_INSTANT_SEARCH_FIRST_PART +
+            aql_condition_part + '\n' +
+            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
+            get_return_part_for_aql(True) + '\n'
+    )
+
+    return full_aql, aql_condition_part
+
+
+def prepare_and_generate_aql_for_not_operator(search_aql, aql_condition_part, query_param):
+    if (
+        constant.OPERATOR_NOT in query_param['query']
+        and 'AND' not in query_param['query']
+        and 'OR' not in query_param['query']
+    ):
+        search_aql, aql_condition_part = generate_aql_for_not_operator(
+            query_param['query'], query_param)
+    return search_aql, aql_condition_part
+
+
+def generate_aql_for_not_operator(keywords, query_param):
+    aql_condition_part = '''
+    SEARCH 1==@query OR
+    '''
+
+    keyword_exclude_not = keywords.split(constant.OPERATOR_NOT)[0]
+    aql_condition_part += (
+        f'(PHRASE(d.content, "{keyword_exclude_not}", "common_text") OR '
+        f'ANALYZER(LIKE(d.segmented_text, "%{keyword_exclude_not.lower()}%"), "normalize") OR '
+        f'ANALYZER(LIKE(d.segmented_text, "%{unidecode(keyword_exclude_not.lower())}%"), "normalize") OR '
+        f'LIKE(d.segmented_text, "%{keyword_exclude_not}%")) '
+    )
+
+    if not_keywords := extract_not_param(query_param['query']):
+        aql_condition_part += get_not_part_for_aql(not_keywords)
+
+    aql_condition_part += get_filter_part_for_aql(query_param['matchpartial'])
+    aql_condition_part += get_lang_condition_for_aql(query_param['selected_languages'])
+
+    full_aql = (
+            AQL_INSTANT_SEARCH_FIRST_PART +
+            aql_condition_part + '\n' +
+            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
+            get_return_part_for_aql(True) + '\n'
+    )
+
+    return full_aql, aql_condition_part
+
+
+def prepare_and_generate_aql_for_chinese_keywords(
+    search_aql,
+    aql_condition_part,
+    query_param
+):
+    if is_chinese(query_param['query']) and ' ' not in query_param['query']:
+        query_list = [
+            zhconv_convert(query_param['query'], 'zh-hant'),
+            zhconv_convert(query_param['query'], 'zh-hans')
+        ]
+        search_aql, aql_condition_part = generate_aql_for_chinese_keyword(
+            query_list, query_param['limit'], query_param['offset'],
+            query_param['matchpartial'], query_param['selected_languages']
+        )
+    return search_aql, aql_condition_part
+
+
+def generate_aql_for_chinese_keyword(
+    keywords,
+    limit,
+    offset,
+    matchpartial,
+    selected_languages
+):
+    aql_condition_part = '''
+    SEARCH PHRASE(d.content, @query, "common_text") OR
+    '''
+
+    for keyword in keywords:
+        aql_condition_part += (
+            f'PHRASE(d.content, "{keyword}", "common_text") OR '
+        )
+    aql_condition_part = aql_condition_part[:-4]
+    aql_condition_part += '\n'
+    aql_condition_part += get_filter_part_for_aql(matchpartial)
+    aql_condition_part += get_lang_condition_for_aql(selected_languages)
+
+    full_aql = (
+            AQL_INSTANT_SEARCH_FIRST_PART +
+            aql_condition_part + '\n' +
+            get_limit_part_for_aql(limit, offset) + '\n' +
+            get_return_part_for_aql(True) + '\n'
+    )
+
+    return full_aql, aql_condition_part
+
+
+def prepare_and_generate_aql_for_multi_chinese_keywords(
+    search_aql,
+    aql_condition_part,
+    query_param
+):
+    if is_chinese(query_param['query']) and ' ' in query_param['query']:
+        if constant.OPERATOR_AND not in query_param['query']:
+            query_list = query_param['query'].split(' ')
+            search_aql, aql_condition_part = generate_aql_for_multi_keyword(
+                query_list, query_param)
+        else:
+            query_list = query_param['query'].split(constant.OPERATOR_AND)
+            search_aql, aql_condition_part = generate_aql_for_and_operator(
+                query_list, query_param)
+    return search_aql, aql_condition_part
+
+
+def prepare_and_generate_aql_for_by_filter(search_aql, aql_condition_part, query_param):
+    if query_param['query'].startswith(constant.CMD_BY):
+        search_aql, aql_condition_part = generate_aql_for_author_filter(query_param)
+        query_param['query'] = query_param['query'][len(constant.CMD_BY):]
+    return query_param, search_aql, aql_condition_part
+
+
+def generate_aql_for_author_filter(query_param):
+    aql_condition_part = '''
+        SEARCH d.author_uid == @query
+        FILTER d.is_segmented == False AND d.author_uid != null
+    '''
+
+    full_aql = (
+            AQL_INSTANT_SEARCH_FIRST_PART +
+            aql_condition_part + '\n' +
+            get_sort_part_for_aql() + '\n' +
+            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
+            get_return_part_for_aql(True) + '\n'
+    )
+
+    return full_aql, aql_condition_part
+
+
+def prepare_and_generate_aql_for_title_filter(search_aql, aql_condition_part, query_param):
+    if query_param['query'].startswith(constant.CMD_TITLE):
+        search_aql, aql_condition_part = generate_aql_for_title_filter(query_param)
+        query_param['query'] = query_param['query'][len(constant.CMD_TITLE):]
+    return query_param, search_aql, aql_condition_part
+
+
+def generate_aql_for_title_filter(query_param):
+    aql_condition_part = '''
+        SEARCH PHRASE(d.name, @query, "common_text")
+        FILTER d.is_segmented == False
+        '''
+
+    full_aql = (
+            AQL_INSTANT_SEARCH_FIRST_PART +
+            aql_condition_part + '\n' +
+            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
+            get_return_part_for_aql(True) + '\n'
+    )
+
+    return full_aql, aql_condition_part
 
 
 def prepare_and_generate_aql_for_volpage_filter(search_aql, aql_condition_part, query_param):
@@ -380,43 +590,6 @@ def generate_aql_for_volpage_filter(possible_volpages, first_part_of_volpage):
     return aql
 
 
-def format_volpage(volpage):
-    return re.sub(r'[^a-zA-Z0-9]', ' ', volpage)
-
-
-def standardization_volpage(volpage):
-    parts = volpage.split()
-    if len(parts) < 3:
-        return volpage
-    parts[0] = "PTS "
-    parts[1] = roman_to_int(parts[1])
-    parts[2] = f".{parts[2]}"
-    return "{}{}{}".format(*parts)
-
-
-def roman_to_int(roman):
-    roman_dict = {
-        "I": 1,
-        "V": 5,
-        "X": 10,
-        "L": 50,
-        "C": 100,
-        "D": 500,
-        "M": 1000
-    }
-    result = 0
-    for i in range(len(roman)):
-        if (
-            i == len(roman) - 1 or
-            roman_dict[roman[i].upper()] >= roman_dict[roman[i + 1].upper()]
-        ):
-            if roman[i].upper() in roman_dict:
-                result += roman_dict[roman[i].upper()]
-        elif roman[i].upper() in roman_dict:
-            result -= roman_dict[roman[i].upper()]
-    return result
-
-
 def prepare_and_generate_aql_for_reference_filter(search_aql, aql_condition_part, query_param):
     if query_param['query'].startswith(constant.CMD_REFERENCE):
         query = query_param['query'][len(constant.CMD_REFERENCE):].strip()
@@ -463,6 +636,137 @@ def generate_aql_for_reference_filter(query):
             segmented_text: '',
         }
         '''
+
+
+def prepare_and_generate_aql_for_lang_filter(search_aql, aql_condition_part, query_param):
+    if query_param['query'].startswith(constant.CMD_LANG):
+        lang_param = extract_lang_param(query_param['query'])
+        if len(lang_param) < 2:
+            return query_param, search_aql, aql_condition_part
+        lang = lang_param[0]
+        keyword = lang_param[1]
+        operator = 'OR'
+        keyword_list = []
+        if constant.OPERATOR_OR in keyword:
+            keyword_list = keyword.split(constant.OPERATOR_OR)
+        elif constant.OPERATOR_AND in keyword:
+            keyword_list = keyword.split(constant.OPERATOR_AND)
+            operator = 'AND'
+        else:
+            keyword_list.append(keyword)
+
+        search_aql, aql_condition_part = generate_aql_for_lang_filter(
+            lang, keyword_list, operator, query_param)
+    return query_param, search_aql, aql_condition_part
+
+
+def extract_query_conditions(param):
+    param = re.sub(r'(\w+): ', r'\1:', param)
+    result = {}
+    author = re.search(f"{constant.CMD_BY}([\w-]+)", param)
+    if author:
+        result["author"] = author[1].strip()
+    collection = re.search(f"{constant.CMD_IN}([\w-]+)", param)
+    if collection:
+        result["collection"] = collection[1].strip()
+
+    if author or collection:
+        extract_rest_keywords(result, param)
+
+    if 'or' in result and len(result['or']) == 1 and result['or'][0] == '':
+        del result['or']
+
+    if 'and' in result and len(result['and']) == 1 and result['and'][0] == '':
+        del result['and']
+
+    return result
+
+
+def extract_rest_keywords(result, param):
+    """
+    Note:
+        This assumes only a single author filter is specified.  This function
+        will silently clobber any additional author filters.  Ditto for
+        collection.  Update extract_query_conditions if/when we want to handle
+        multiple authors or collections, or raise an error when #2978 exists.
+    """
+    rest_param = ''
+    param_tokens = param.split()
+    for term in param.split():
+        if term.startswith(constant.CMD_BY) or term.startswith(constant.CMD_IN):
+            param_tokens.remove(term)
+    rest_param = ' '.join(param_tokens)
+
+    # if (
+    #     not rest_param.startswith("'")
+    #     and not rest_param.startswith('"')
+    #     and 'OR' not in rest_param
+    #     and 'AND' not in rest_param
+    #     and 'NOT' not in rest_param
+    #     and ' ' in rest_param
+    # ):
+    #     rest_param = rest_param.replace(' ', ' AND ')
+
+    # if (rest_param.startswith("'") or rest_param.startswith('"')):
+    #     rest_param = rest_param[1:-1]
+
+    if 'OR' in rest_param:
+        operator = constant.OPERATOR_OR
+        _extract_params_by_operator(rest_param, operator, result, "or")
+    elif 'AND' in rest_param:
+        operator = constant.OPERATOR_AND
+        _extract_params_by_operator(rest_param, operator, result, "and")
+    elif 'NOT' in rest_param:
+        or_param_list = [rest_param.split('NOT')[0].strip()]
+        not_param_list = [rest_param.split('NOT')[1].strip()]
+        result["or"] = or_param_list
+        result["not"] = not_param_list
+    else:
+        or_param_list = [rest_param.strip()]
+        result["or"] = or_param_list
+
+
+def _extract_params_by_operator(rest_param, operator, result, key):
+    param_list = rest_param.split(operator)
+    param_list = [x.strip() for x in param_list]
+    result[key] = param_list
+
+
+def format_volpage(volpage):
+    return re.sub(r'[^a-zA-Z0-9]', ' ', volpage)
+
+
+def standardization_volpage(volpage):
+    parts = volpage.split()
+    if len(parts) < 3:
+        return volpage
+    parts[0] = "PTS "
+    parts[1] = roman_to_int(parts[1])
+    parts[2] = f".{parts[2]}"
+    return "{}{}{}".format(*parts)
+
+
+def roman_to_int(roman):
+    roman_dict = {
+        "I": 1,
+        "V": 5,
+        "X": 10,
+        "L": 50,
+        "C": 100,
+        "D": 500,
+        "M": 1000
+    }
+    result = 0
+    for i in range(len(roman)):
+        if (
+            i == len(roman) - 1 or
+            roman_dict[roman[i].upper()] >= roman_dict[roman[i + 1].upper()]
+        ):
+            if roman[i].upper() in roman_dict:
+                result += roman_dict[roman[i].upper()]
+        elif roman[i].upper() in roman_dict:
+            result -= roman_dict[roman[i].upper()]
+    return result
 
 
 def get_filter_part_for_aql(matchpartial):
@@ -541,39 +845,6 @@ def get_return_part_for_aql(include_content=True):
     return aql
 
 
-def generate_aql_for_title_filter(query_param):
-    aql_condition_part = '''
-        SEARCH PHRASE(d.name, @query, "common_text")
-        FILTER d.is_segmented == False
-        '''
-
-    full_aql = (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-    return full_aql, aql_condition_part
-
-
-def generate_aql_for_author_filter(query_param):
-    aql_condition_part = '''
-        SEARCH d.author_uid == @query
-        FILTER d.is_segmented == False AND d.author_uid != null
-    '''
-
-    full_aql = (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_sort_part_for_aql() + '\n' +
-            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-    return full_aql, aql_condition_part
-
-
 def generate_aql_for_collection_filter(query_param):
     aql_condition_part = """
         FILTER (d.root_uid == @query OR @query in d.full_path)
@@ -600,36 +871,6 @@ def generate_conditions(query_conditions, operator):
             zh_hans_keyword = zhconv_convert(keyword, 'zh-hans')
             conditions.append(f'(CONTAINS(cjk_tokens, "{zh_hant_keyword}") OR CONTAINS(cjk_tokens, "{zh_hans_keyword}"))')
     return conditions
-
-
-def generate_aql_for_chinese_keyword(
-    keywords,
-    limit,
-    offset,
-    matchpartial,
-    selected_languages
-):
-    aql_condition_part = '''
-    SEARCH PHRASE(d.content, @query, "common_text") OR
-    '''
-
-    for keyword in keywords:
-        aql_condition_part += (
-            f'PHRASE(d.content, "{keyword}", "common_text") OR '
-        )
-    aql_condition_part = aql_condition_part[:-4]
-    aql_condition_part += '\n'
-    aql_condition_part += get_filter_part_for_aql(matchpartial)
-    aql_condition_part += get_lang_condition_for_aql(selected_languages)
-
-    full_aql = (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(limit, offset) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-    return full_aql, aql_condition_part
 
 
 def add_in_article_condition_to_aql():
@@ -752,35 +993,6 @@ def generate_query_aql_by_conditions(query_conditions, query_param):
     return full_aql, aql_condition_part
 
 
-def generate_aql_for_not_operator(keywords, query_param):
-    aql_condition_part = '''
-    SEARCH 1==@query OR
-    '''
-
-    keyword_exclude_not = keywords.split(constant.OPERATOR_NOT)[0]
-    aql_condition_part += (
-        f'(PHRASE(d.content, "{keyword_exclude_not}", "common_text") OR '
-        f'ANALYZER(LIKE(d.segmented_text, "%{keyword_exclude_not.lower()}%"), "normalize") OR '
-        f'ANALYZER(LIKE(d.segmented_text, "%{unidecode(keyword_exclude_not.lower())}%"), "normalize") OR '
-        f'LIKE(d.segmented_text, "%{keyword_exclude_not}%")) '
-    )
-
-    if not_keywords := extract_not_param(query_param['query']):
-        aql_condition_part += get_not_part_for_aql(not_keywords)
-
-    aql_condition_part += get_filter_part_for_aql(query_param['matchpartial'])
-    aql_condition_part += get_lang_condition_for_aql(query_param['selected_languages'])
-
-    full_aql = (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-    return full_aql, aql_condition_part
-
-
 def extract_not_param(query_string):
     if not_match := re.search(r'NOT\s(\w+)', query_string):
         return not_match[1]
@@ -792,121 +1004,6 @@ def extract_lang_param(query_string):
     chunks = re.split(f"({constant.CMD_LANG}[a-z]+)\\s+", query_string)
     chunks = [c for c in chunks if c]
     return [c[len(constant.CMD_LANG):] if c.startswith(constant.CMD_LANG) else c for c in chunks]
-
-
-def generate_aql_for_and_operator(keywords, query_param):
-    contains_special_command = any(cmd in query_param['query'] for cmd in [
-        constant.CMD_LIST_AUTHORS, constant.CMD_VOLPAGE, constant.CMD_IN,
-        constant.CMD_AUTHOR, constant.CMD_BY, constant.CMD_TITLE,
-        constant.CMD_LANG, constant.CMD_REFERENCE, constant.CMD_LIST
-    ])
-
-    contains_special_operator = any(op in query_param['query'] for op in [
-        constant.OPERATOR_NOT, constant.OPERATOR_AND, constant.OPERATOR_OR
-    ])
-
-    if contains_special_command or contains_special_operator:
-        aql_condition_part = '''
-        SEARCH @query == 1 OR
-        '''
-    else:
-        aql_condition_part = '''
-        SEARCH PHRASE(d.content, @query, "common_text") OR
-        '''
-
-    keyword_conditions = []
-    for keyword in keywords:
-        keyword_clean = keyword.split(constant.OPERATOR_NOT)[0].strip() if constant.OPERATOR_NOT in keyword else keyword
-
-        condition = (
-            f'(PHRASE(d.content, "{keyword_clean}", "common_text") OR '
-            f'ANALYZER(LIKE(d.segmented_text, "%{keyword_clean.lower()}%"), "normalize")'
-        )
-
-        if unidecode(keyword_clean.lower()) != keyword_clean.lower() and not is_chinese(keyword_clean):
-            condition += f' OR ANALYZER(LIKE(d.segmented_text, "%{unidecode(keyword_clean.lower())}%"), "normalize")'
-
-        condition += ')'
-        keyword_conditions.append(condition)
-
-    if keyword_conditions:
-        aql_condition_part += ' AND '.join(keyword_conditions)
-
-    if not_keywords := extract_not_param(query_param['query']):
-        aql_condition_part += get_not_part_for_aql(not_keywords)
-
-    aql_condition_part += get_filter_part_for_aql(query_param['matchpartial'])
-    aql_condition_part += get_lang_condition_for_aql(query_param['selected_languages'])
-
-    full_aql = (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-    return full_aql, aql_condition_part
-
-
-def generate_aql_for_multi_keyword(keywords, query_param):
-    """
-    Generate AQL query conditions based on multiple keywords
-
-    parameters:
-        keywords (list): Keyword list
-        query_param (dict): Query parameter dictionary
-
-    returns:
-        tuple: (Complete AQL query, AQL condition part)
-    """
-
-    contains_special_command = any(cmd in query_param['query'] for cmd in [
-        constant.CMD_LIST_AUTHORS, constant.CMD_VOLPAGE, constant.CMD_IN,
-        constant.CMD_BY, constant.CMD_TITLE,
-        constant.CMD_LANG, constant.CMD_REFERENCE, constant.CMD_LIST
-    ])
-
-    contains_special_operator = any(op in query_param['query'] for op in [
-        constant.OPERATOR_NOT, constant.OPERATOR_AND, constant.OPERATOR_OR
-    ])
-
-    if contains_special_command or contains_special_operator:
-        aql_condition_part = 'SEARCH @query == 1 OR '
-    else:
-        aql_condition_part = 'SEARCH PHRASE(d.content, @query, "common_text") OR\n'
-
-    keyword_conditions = []
-    for keyword in keywords:
-        keyword_clean = keyword.split(constant.OPERATOR_NOT)[0].strip() if constant.OPERATOR_NOT in keyword else keyword
-
-        condition = (
-            f'(PHRASE(d.content, "{keyword_clean}", "common_text") OR '
-            f'ANALYZER(LIKE(d.segmented_text, "%{keyword_clean.lower()}%"), "normalize")'
-        )
-
-        if unidecode(keyword_clean.lower()) != keyword_clean.lower() and not is_chinese(keyword_clean):
-            condition += f' OR ANALYZER(LIKE(d.segmented_text, "%{unidecode(keyword_clean.lower())}%"), "normalize")'
-
-        condition += ')'
-        keyword_conditions.append(condition)
-
-    if keyword_conditions:
-        aql_condition_part += ' OR '.join(keyword_conditions)
-
-    if not_keywords := extract_not_param(query_param['query']):
-        aql_condition_part += get_not_part_for_aql(not_keywords)
-
-    aql_condition_part += get_filter_part_for_aql(query_param['matchpartial'])
-    aql_condition_part += get_lang_condition_for_aql(query_param['selected_languages'])
-
-    full_aql = (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-    return full_aql, aql_condition_part
 
 
 def generate_aql_for_lang_filter(lang, keyword_list, operator, query_param):
@@ -948,6 +1045,7 @@ def generate_aql_for_lang_filter(lang, keyword_list, operator, query_param):
 
     return full_aql, aql_condition_part
 
+
 def is_complex_query(query_conditions):
     return ('author' in query_conditions or 'collection' in query_conditions) \
         and ('or' in query_conditions or 'and' in query_conditions)
@@ -963,50 +1061,11 @@ def generate_aql_for_complex_query(query_conditions, query_param):
     return bind_param, search_aql, aql_condition_part
 
 
-def prepare_and_generate_aql_for_chinese_keywords(
-    search_aql,
-    aql_condition_part,
-    query_param
-):
-    if is_chinese(query_param['query']) and ' ' not in query_param['query']:
-        query_list = [
-            zhconv_convert(query_param['query'], 'zh-hant'),
-            zhconv_convert(query_param['query'], 'zh-hans')
-        ]
-        search_aql, aql_condition_part = generate_aql_for_chinese_keyword(
-            query_list, query_param['limit'], query_param['offset'],
-            query_param['matchpartial'], query_param['selected_languages']
-        )
-    return search_aql, aql_condition_part
-
-
 def generate_aql_by_collection(search_aql, aql_condition_part, query_param):
     if query_param['query'].startswith(constant.CMD_IN):
         query_param['query'] = query_param['query'][len(constant.CMD_IN):].lower()
         search_aql, aql_condition_part = generate_aql_for_collection_filter(
             query_param)
-    return query_param, search_aql, aql_condition_part
-
-
-def prepare_and_generate_aql_for_lang_filter(search_aql, aql_condition_part, query_param):
-    if query_param['query'].startswith(constant.CMD_LANG):
-        lang_param = extract_lang_param(query_param['query'])
-        if len(lang_param) < 2:
-            return query_param, search_aql, aql_condition_part
-        lang = lang_param[0]
-        keyword = lang_param[1]
-        operator = 'OR'
-        keyword_list = []
-        if constant.OPERATOR_OR in keyword:
-            keyword_list = keyword.split(constant.OPERATOR_OR)
-        elif constant.OPERATOR_AND in keyword:
-            keyword_list = keyword.split(constant.OPERATOR_AND)
-            operator = 'AND'
-        else:
-            keyword_list.append(keyword)
-
-        search_aql, aql_condition_part = generate_aql_for_lang_filter(
-            lang, keyword_list, operator, query_param)
     return query_param, search_aql, aql_condition_part
 
 
@@ -1030,64 +1089,6 @@ def generate_aql_for_list_language_command(search_aql, aql_condition_part, query
     return query_param, search_aql, aql_condition_part
 
 
-def prepare_and_generate_aql_for_multi_chinese_keywords(
-    search_aql,
-    aql_condition_part,
-    query_param
-):
-    if is_chinese(query_param['query']) and ' ' in query_param['query']:
-        if constant.OPERATOR_AND not in query_param['query']:
-            query_list = query_param['query'].split(' ')
-            search_aql, aql_condition_part = generate_aql_for_multi_keyword(
-                query_list, query_param)
-        else:
-            query_list = query_param['query'].split(constant.OPERATOR_AND)
-            search_aql, aql_condition_part = generate_aql_for_and_operator(
-                query_list, query_param)
-    return search_aql, aql_condition_part
-
-
 def fetch_supported_languages_iso_code():
     db = get_db()
     return list(db.aql.execute(ALL_LANGUAGES_ISO_CODE))
-
-
-def prepare_and_generate_aql_for_or_operator(search_aql, aql_condition_part, query_param):
-    if constant.OPERATOR_OR in query_param['query']:
-        query_list = query_param['query'].split(constant.OPERATOR_OR)
-        search_aql, aql_condition_part = generate_aql_for_multi_keyword(
-            query_list, query_param)
-    return search_aql, aql_condition_part
-
-
-def prepare_and_generate_aql_for_and_operator(search_aql, aql_condition_part, query_param):
-    if constant.OPERATOR_AND in query_param['query']:
-        query_list = query_param['query'].split(constant.OPERATOR_AND)
-        search_aql, aql_condition_part = generate_aql_for_and_operator(
-            query_list, query_param)
-    return search_aql, aql_condition_part
-
-
-def prepare_and_generate_aql_for_not_operator(search_aql, aql_condition_part, query_param):
-    if (
-        constant.OPERATOR_NOT in query_param['query']
-        and 'AND' not in query_param['query']
-        and 'OR' not in query_param['query']
-    ):
-        search_aql, aql_condition_part = generate_aql_for_not_operator(
-            query_param['query'], query_param)
-    return search_aql, aql_condition_part
-
-
-def prepare_and_generate_aql_for_by_filter(search_aql, aql_condition_part, query_param):
-    if query_param['query'].startswith(constant.CMD_BY):
-        search_aql, aql_condition_part = generate_aql_for_author_filter(query_param)
-        query_param['query'] = query_param['query'][len(constant.CMD_BY):]
-    return query_param, search_aql, aql_condition_part
-
-
-def prepare_and_generate_aql_for_title_filter(search_aql, aql_condition_part, query_param):
-    if query_param['query'].startswith(constant.CMD_TITLE):
-        search_aql, aql_condition_part = generate_aql_for_title_filter(query_param)
-        query_param['query'] = query_param['query'][len(constant.CMD_TITLE):]
-    return query_param, search_aql, aql_condition_part
