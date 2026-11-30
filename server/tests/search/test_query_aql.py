@@ -243,7 +243,42 @@ class TestConstructSearchQueryAql:
             )
         ]
 
-    def test_complex_vs_simple_query_changes_search_aql(self):
+    def test_complex_query_makes_aql_condition_part_empty(self):
+        with current_app().app_context():
+            aql_condition_part_simple, _, _ = self.invoke(query='ghosts OR goblins')
+            aql_condition_part_complex, _, _ = self.invoke(query='by:sujato ghosts OR goblins')
+            assert changes(aql_condition_part_simple, aql_condition_part_complex) == [
+                Replaced(
+                    before=[
+                        'SEARCH @query == 1 OR (PHRASE(d.content, "ghosts", '
+                        '"common_text") OR ANALYZER(LIKE(d.segmented_text, '
+                        '"%ghosts%"), "normalize")) OR (PHRASE(d.content, "goblins", '
+                        '"common_text") OR ANALYZER(LIKE(d.segmented_text, '
+                        '"%goblins%"), "normalize")) FILTER d.is_segmented != True   '
+                        "AND (d.lang IN ['en'] OR d.is_root==null)"],
+                    after=[
+                        ''
+                    ]
+                )
+            ]
+
+    def test_bind_params_simple_query(self):
+        with current_app().app_context():
+            _, bind_param, _ = self.invoke(query='ghosts OR goblins')
+            assert bind_param == {
+                'lang': 'en',
+                'query': 'ghosts OR goblins'
+            }
+
+    def test_bind_params_complex_query(self):
+        with current_app().app_context():
+            _, bind_param, _ = self.invoke(query='by:sujato ghosts OR goblins')
+            assert bind_param == {
+                'lang': 'en',
+                'query': 'by:sujato ghosts OR goblins'
+            }
+
+    def test_complex_query_simplifies_search_aql(self):
         with current_app().app_context():
             _, _, search_aql_simple = self.invoke(query='ghosts OR goblins')
             _, _, search_aql_complex = self.invoke(query='by:sujato ghosts OR goblins')
@@ -263,6 +298,40 @@ class TestConstructSearchQueryAql:
                     ]
                 )
             ]
+
+    def test_boolean_and_fails_for_simple_query(self):
+        with current_app().app_context():
+            with pytest.raises(AttributeError, match="no attribute 'CMD_AUTHOR'"):
+                _ = self.invoke(query='ghosts AND goblins')
+
+    def test_boolean_and_succeeds_for_complex_query(self):
+        with current_app().app_context():
+            _ = self.invoke(query='by:sujato ghosts AND goblins')
+
+    def test_boolean_not_operator_with_simple_query_simplifies_aql(self):
+        with current_app().app_context():
+            _, _, search_aql_and = self.invoke(query='ghosts OR goblins')
+            _, _, search_aql_not = self.invoke(query='ghosts NOT goblins')
+            assert changes(search_aql_and, search_aql_not) == [
+                Replaced(
+                    before=[
+                        'FOR d IN instant_search SEARCH @query == 1 OR '
+                        '(PHRASE(d.content, "ghosts", "common_text") OR '
+                        'ANALYZER(LIKE(d.segmented_text, "%ghosts%"), "normalize")) '
+                        'OR (PHRASE(d.content, "goblins", "common_text") OR '
+                        'ANALYZER(LIKE(d.segmented_text, "%goblins%"), "normalize")) '
+                        "FILTER d.is_segmented != True   AND (d.lang IN ['en'] OR "
+                        'd.is_root==null)'
+                    ],
+                    after=[
+                        'FOR d IN instant_search']
+                )
+            ]
+
+    def test_boolean_not_operator_with_complex_query_raises_attribute_error(self):
+        with current_app().app_context():
+            with pytest.raises(AttributeError, match="'list' object has no attribute 'lower'"):
+                _ = self.invoke(query='by: sujato ghosts NOT goblins')
 
 
 class TestExtractQueryConditions:
@@ -321,6 +390,49 @@ class TestIsComplexQuery:
     def test_is_not_complex_query(self, conditions, is_complex):
         assert is_complex_query(conditions) is False
 
+    @pytest.mark.parametrize(
+        'query,is_complex', [
+            ('ghosts', False),
+            ('by:sujato ghosts', True),
+            ('ghosts OR goblins', False),
+            ('in:mn ghosts', True),
+            ('in:mn ghosts OR goblins', True),
+            ('in:mn by:sujato', False),
+            ('in:mn by:sujato ghosts', True),
+            ('ghosts NOT goblins', False),
+            ('by:sujato ghosts NOT goblins', True),
+        ]
+    )
+    def test_from_query_conditions(self, query, is_complex):
+        query_conditions = extract_query_conditions(query)
+        assert is_complex_query(query_conditions) is is_complex
+
+
+class TestGenerateAqlForComplexQuery:
+    def invoke(self, query_conditions=None, query_param=None):
+        if query_param is None:
+            query_param = {
+                'query': 'by:sujato cat OR dog',
+                'lang': 'en',
+                'limit': 10,
+                'offset': 0,
+                'matchpartial': 'False',
+                'selected_languages': ['en']
+            }
+
+        if query_conditions is None:
+            query_conditions = {'author': 'sujato', 'or': ['cat', 'dog']}
+
+        return generate_aql_for_complex_query(query_conditions, query_param)
+
+    def test_bind_param(self):
+        bind_param, _, _ = self.invoke()
+        assert bind_param == {'lang': 'en', 'query': 'by:sujato cat OR dog'}
+
+
+class TestGenerateQueryAqlByConditions:
+    pass
+
 
 class TestExtractRestKeywords:
     def test_adds_or_to_result(self):
@@ -355,28 +467,6 @@ class TestExtractRestKeywords:
         param = 'ghosts goblins witches'
         extract_rest_keywords(result, param)
         assert result == {'or': ['ghosts goblins witches']}
-
-
-class TestGenerateAqlForComplexQuery:
-    def invoke(self, query_conditions=None, query_param=None):
-        if query_param is None:
-            query_param = {
-                'query': 'by:sujato cat OR dog',
-                'lang': 'en',
-                'limit': 10,
-                'offset': 0,
-                'matchpartial': 'False',
-                'selected_languages': ['en']
-            }
-
-        if query_conditions is None:
-            query_conditions = {'author': 'sujato', 'or': ['cat', 'dog']}
-
-        return generate_aql_for_complex_query(query_conditions, query_param)
-
-    def test_bind_param(self):
-        bind_param, _, _ = self.invoke()
-        assert bind_param == {'lang': 'en', 'query': 'by:sujato cat OR dog'}
 
 
 class TestPrepareAndGenerateAqlForVolpageFilter:
@@ -660,6 +750,24 @@ class TestGenerateGeneralQueryAql:
                 ]
             )
         ]
+
+    def test_aql_condition_part_with_matchpartial_and_multiple_keywords(self):
+        _, aql_condition_part = self.invoke(matchpartial='true', query='ghosts goblins')
+        assert aql_condition_part == (
+            '\n'
+            '    SEARCH (PHRASE(d.content, @query, "common_text")\n'
+            '        OR PHRASE(d.name, @query, "common_text")\n'
+            '        OR d.uid == @query\n'
+            '    OR ANALYZER(LIKE(d.name, "%ghosts goblins%"), "normalize") OR '
+            'LIKE(d.volpage, "%ghosts goblins%") OR LIKE(d.name, "%ghosts goblins%") OR '
+            'ANALYZER(LIKE(d.name, "%ghosts goblins%"), "normalize") OR '
+            'ANALYZER(LIKE(d.segmented_text, "%ghosts goblins%"), "normalize") OR '
+            'ANALYZER(LIKE(d.name, "%ghosts goblins%"), "normalize") OR '
+            'ANALYZER(LIKE(d.segmented_text, "%ghosts goblins%"), "normalize")  OR '
+            '(LIKE(d.segmented_text, "%ghosts goblins%") OR LIKE(d.segmented_text, '
+            '"%ghosts goblins%"))) FILTER d.is_segmented == True  AND (d.lang IN [\'en\'] '
+            'OR d.is_root==null) '
+        )
 
 
 @pytest.mark.parametrize(
