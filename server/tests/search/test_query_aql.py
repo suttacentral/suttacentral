@@ -333,6 +333,195 @@ class TestConstructSearchQueryAql:
             with pytest.raises(AttributeError, match="'list' object has no attribute 'lower'"):
                 _ = self.invoke(query='by: sujato ghosts NOT goblins')
 
+    def test_simple_query_with_chinese_keyword(self):
+        _, _, search_aql = self.invoke(query='四念处')
+        assert changes(search_aql, GENERAL_QUERY_AQL) == [
+            Replaced(
+                before=[
+                    '    SEARCH PHRASE(d.content, @query, "common_text") OR',
+                    '    PHRASE(d.content, "四念處", "common_text") OR '
+                    'PHRASE(d.content, "四念处", "common_text")',
+                    " FILTER d.is_segmented != True   AND (d.lang IN ['en'] OR "
+                    'd.is_root==null)'
+                ],
+                after=[
+                    '    SEARCH (PHRASE(d.content, @query, "common_text")',
+                    '        OR PHRASE(d.name, @query, "common_text")',
+                    '        OR d.uid == @query'
+                ]
+            )
+        ]
+
+    def test_complex_query_with_chinese_keyword(self):
+        _, _, search_aql_simple = self.invoke(query='四念处')
+        _, _, search_aql_complex = self.invoke(query='in:ma 八正道 AND 四圣谛')
+        assert changes(search_aql_simple, search_aql_complex) == [
+            Replaced
+                (
+                before=[
+                    '    SEARCH PHRASE(d.content, @query, "common_text") OR',
+                    '    PHRASE(d.content, "四念處", "common_text") OR '
+                    'PHRASE(d.content, "四念处", "common_text")',
+                    " FILTER d.is_segmented != True   AND (d.lang IN ['en'] OR "
+                    'd.is_root==null)'
+                ],
+                after=[
+                    "            LET cjk_tokens = TOKENS(d.content, 'cjk_ngram')",
+                    '            FILTER @query == @query AND',
+                    '        (CONTAINS(cjk_tokens, "八正道") OR CONTAINS(cjk_tokens, '
+                    '"八正道")) AND (CONTAINS(cjk_tokens, "四聖諦") OR '
+                    'CONTAINS(cjk_tokens, "四圣谛")) FILTER d.is_segmented != True   '
+                    "AND (d.lang IN ['en'] OR d.is_root==null) FILTER (d.root_uid "
+                    '== "ma" OR "ma" IN d.full_path)'
+                ]
+            )
+        ]
+
+    def test_simple_query_with_two_chinese_keywords(self):
+        with current_app().app_context():
+            _, _, search_aql_simple_one = self.invoke(query='四念处')
+            _, _, search_aql_simple_two = self.invoke(query='四念处 四圣谛')
+            assert changes(search_aql_simple_one, search_aql_simple_two) == [
+                Replaced(
+                    before=[
+                        'FOR d IN instant_search',
+                        '    SEARCH PHRASE(d.content, @query, "common_text") OR',
+                        '    PHRASE(d.content, "四念處", "common_text") OR '
+                        'PHRASE(d.content, "四念处", "common_text")',
+                        " FILTER d.is_segmented != True   AND (d.lang IN ['en'] OR "
+                        'd.is_root==null)'
+                    ],
+                    after=[
+                        'FOR d IN instant_search SEARCH PHRASE(d.content, @query, '
+                        '"common_text") OR',
+                        '(PHRASE(d.content, "四念处", "common_text") OR '
+                        'ANALYZER(LIKE(d.segmented_text, "%四念处%"), "normalize")) OR '
+                        '(PHRASE(d.content, "四圣谛", "common_text") OR '
+                        'ANALYZER(LIKE(d.segmented_text, "%四圣谛%"), "normalize")) '
+                        "FILTER d.is_segmented != True   AND (d.lang IN ['en'] OR "
+                        'd.is_root==null)',
+                        'LIMIT 0, 10',
+                        ''
+                    ]
+                )
+            ]
+
+    def test_simple_query_adds_ebs_filter(self):
+        with current_app().app_context():
+            _, _, search_query_aql = self.invoke(query='in:ebs ghosts')
+            assert changes(search_query_aql, GENERAL_QUERY_AQL) == [
+                Replaced(
+                    before=[
+                        '        SEARCH ((PHRASE(d.content, @query, "common_text") '
+                        'OR',
+                        '        (PHRASE(d.content, "ghosts", "common_text") OR '
+                        'LIKE(d.segmented_text, "%ghosts%") OR '
+                        'ANALYZER(LIKE(d.segmented_text, "%ghosts%"), "normalize") '
+                        'OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") OR '
+                        'ANALYZER(LIKE(d.segmented_text, "%ghosts%"), "normalize") '
+                        'OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") OR d.uid '
+                        '== "ghosts" OR PHRASE(d.name,  "ghosts", "common_text"))',
+                        '        )',
+                        '',
+                        '        )',
+                        '         FILTER d.is_segmented != True   AND (d.lang IN '
+                        "['en'] OR d.is_root==null) FILTER (d.is_ebs == true)"
+                    ],
+                    after=[
+                        '    SEARCH (PHRASE(d.content, @query, "common_text")',
+                        '        OR PHRASE(d.name, @query, "common_text")',
+                        '        OR d.uid == @query',
+                        '    OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") ) '
+                        "FILTER d.is_segmented != True   AND (d.lang IN ['en'] OR "
+                        'd.is_root==null)',
+                        'SORT',
+                        '        d.lang == @lang ? -1 : 1,'
+                    ]
+                )
+            ]
+
+    def test_complex_query_adds_ebs_filter(self):
+        with current_app().app_context():
+            _, _, search_query_aql = self.invoke(query='by:sujato in:ebs ghosts')
+            assert changes(search_query_aql, GENERAL_QUERY_AQL) == [
+                Replaced(
+                    before=[
+                        '        SEARCH ((PHRASE(d.content, @query, "common_text") '
+                        'OR',
+                        '        (PHRASE(d.content, "ghosts", "common_text") OR '
+                        'LIKE(d.segmented_text, "%ghosts%") OR '
+                        'ANALYZER(LIKE(d.segmented_text, "%ghosts%"), "normalize") '
+                        'OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") OR '
+                        'ANALYZER(LIKE(d.segmented_text, "%ghosts%"), "normalize") '
+                        'OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") OR d.uid '
+                        '== "ghosts" OR PHRASE(d.name,  "ghosts", "common_text"))',
+                        '        )',
+                        '        AND (d.author_uid == "sujato")',
+                        '        )',
+                        '         FILTER d.is_segmented != True   AND (d.lang IN '
+                        "['en'] OR d.is_root==null) FILTER (d.is_ebs == true)"
+                    ],
+                    after=[
+                        '    SEARCH (PHRASE(d.content, @query, "common_text")',
+                        '        OR PHRASE(d.name, @query, "common_text")',
+                        '        OR d.uid == @query',
+                        '    OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") ) '
+                        "FILTER d.is_segmented != True   AND (d.lang IN ['en'] OR "
+                        'd.is_root==null)',
+                        'SORT',
+                        '        d.lang == @lang ? -1 : 1,'
+                    ]
+                )
+            ]
+
+    def test_complex_query_adds_ebt_filter(self):
+        with current_app().app_context():
+            _, _, search_query_aql_ebs = self.invoke(query='by:sujato in:ebs ghosts')
+            _, _, search_query_aql_ebt = self.invoke(query='by:sujato in:ebt ghosts')
+            assert changes(search_query_aql_ebs, search_query_aql_ebt) == [
+                Replaced(
+                    before=[
+                        '         FILTER d.is_segmented != True   AND (d.lang IN '
+                        "['en'] OR d.is_root==null) FILTER (d.is_ebs == true)"],
+                    after=[
+                        '         FILTER d.is_segmented != True   AND (d.lang IN '
+                        "['en'] OR d.is_root==null) FILTER (d.is_ebt == true)"
+                    ]
+                )
+            ]
+
+    def test_complex_query_adds_ebct_filter(self):
+        with current_app().app_context():
+            _, _, search_query_aql_ebs = self.invoke(query='by:sujato in:ebt ghosts')
+            _, _, search_query_aql_ebt = self.invoke(query='by:sujato in:ebct ghosts')
+            assert changes(search_query_aql_ebs, search_query_aql_ebt) == [
+                Replaced(
+                    before=[
+                        '         FILTER d.is_segmented != True   AND (d.lang IN '
+                        "['en'] OR d.is_root==null) FILTER (d.is_ebt == true)"],
+                    after=[
+                        '         FILTER d.is_segmented != True   AND (d.lang IN '
+                        "['en'] OR d.is_root==null) FILTER (d.is_ebct == true)"]
+                )
+            ]
+
+    def test_complex_query_adds_article_filter(self):
+        with current_app().app_context():
+            _, _, search_query_aql_ebs = self.invoke(query='by:sujato in:ebt ghosts')
+            _, _, search_query_aql_ebt = self.invoke(query='by:sujato in:article ghosts')
+            assert changes(search_query_aql_ebs, search_query_aql_ebt) == [
+                Replaced(
+                    before=[
+                        '         FILTER d.is_segmented != True   AND (d.lang IN '
+                        "['en'] OR d.is_root==null) FILTER (d.is_ebt == true)"
+                    ],
+                    after=[
+                        '         FILTER d.is_segmented != True   AND (d.lang IN '
+                        "['en'] OR d.is_root==null) FILTER (d.is_article == true AND "
+                        'd.uid != "interface")']
+                )
+            ]
+
 
 class TestExtractQueryConditions:
     def test_empty_when_no_conditions(self):
@@ -401,6 +590,8 @@ class TestIsComplexQuery:
             ('in:mn by:sujato ghosts', True),
             ('ghosts NOT goblins', False),
             ('by:sujato ghosts NOT goblins', True),
+            ('ebs: ghosts', False),
+            ('by:sujato ebs: ghosts', True),
         ]
     )
     def test_from_query_conditions(self, query, is_complex):
