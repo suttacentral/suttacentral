@@ -5,7 +5,7 @@ from zhconv import convert as zhconv_convert
 
 from common.arangodb import get_db
 from search import constant
-from search.chinese import is_chinese_ex, extend_chinese_keywords, is_chinese
+from search.chinese import extend_chinese_keywords, is_chinese
 
 AQL_INSTANT_SEARCH_FIRST_PART = 'FOR d IN instant_search '
 
@@ -253,6 +253,15 @@ def generate_query_aql_by_conditions(query_conditions, query_param):
     )
 
     return full_aql, aql_condition_part
+
+
+def is_chinese_ex(query_conditions):
+    keyword_list = []
+    if 'or' in query_conditions:
+        keyword_list = query_conditions['or']
+    if 'and' in query_conditions:
+        keyword_list = query_conditions['and']
+    return any(is_chinese(keyword) for keyword in keyword_list)
 
 
 def generate_aql_based_on_query(search_aql, aql_condition_part, query_param):

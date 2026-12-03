@@ -7,15 +7,6 @@ def is_chinese(uchar):
     return u'\u4e00' <= uchar <= u'\u9fa5'
 
 
-def is_chinese_ex(query_conditions):
-    keyword_list = []
-    if 'or' in query_conditions:
-        keyword_list = query_conditions['or']
-    if 'and' in query_conditions:
-        keyword_list = query_conditions['and']
-    return any(is_chinese(keyword) for keyword in keyword_list)
-
-
 def extend_chinese_keywords(keyword_list, query_conditions):
     keywords = []
     for keyword in query_conditions['or']:
