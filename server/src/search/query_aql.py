@@ -795,6 +795,46 @@ def prepare_and_generate_aql_for_lang_filter(search_aql, aql_condition_part, que
     return query_param, search_aql, aql_condition_part
 
 
+def generate_aql_for_lang_filter(lang, keyword_list, operator, query_param):
+    aql_condition_part = f'SEARCH (d.lang == "{lang}" OR d.name==@query) AND '
+    if operator == 'OR':
+        for keyword in keyword_list:
+            aql_condition_part += (
+                f'(PHRASE(d.content, "{keyword}", "common_text") OR '
+                f'LIKE(d.segmented_text, "%{keyword}%") OR '
+                f'ANALYZER(LIKE(d.name, "%{keyword.lower()}%"), "normalize") OR '
+                f'ANALYZER(LIKE(d.segmented_text, "%{keyword.lower()}%"), "normalize") OR '
+                f'ANALYZER(LIKE(d.name, "%{unidecode(keyword.lower())}%"), "normalize") OR '
+                f'ANALYZER(LIKE(d.segmented_text, "%{unidecode(keyword.lower())}%"), "normalize") OR '
+                f'LIKE(d.name, "%{keyword}%")) OR '
+            )
+        aql_condition_part = aql_condition_part[:-4]
+
+    if operator == 'AND':
+        for keyword in keyword_list:
+            aql_condition_part += (
+                f'(PHRASE(d.content, "{keyword}", "common_text") OR '
+                f'LIKE(d.segmented_text, "%{keyword}%") OR '
+                f'ANALYZER(LIKE(d.name, "%{keyword.lower()}%"), "normalize") OR '
+                f'ANALYZER(LIKE(d.segmented_text, "%{keyword.lower()}%"), "normalize") OR '
+                f'ANALYZER(LIKE(d.name, "%{unidecode(keyword.lower())}%"), "normalize") OR '
+                f'ANALYZER(LIKE(d.segmented_text, "%{unidecode(keyword.lower())}%"), "normalize") OR '
+                f'LIKE(d.name, "%{keyword}%")) AND '
+            )
+        aql_condition_part = aql_condition_part[:-5]
+
+    aql_condition_part += get_filter_part_for_aql(query_param['matchpartial'])
+
+    full_aql = (
+            AQL_INSTANT_SEARCH_FIRST_PART +
+            aql_condition_part + '\n' +
+            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
+            get_return_part_for_aql(True) + '\n'
+    )
+
+    return full_aql, aql_condition_part
+
+
 def extract_query_conditions(param):
     param = re.sub(r'(\w+): ', r'\1:', param)
     result = {}
@@ -1028,46 +1068,6 @@ def extract_lang_param(query_string):
     chunks = re.split(f"({constant.CMD_LANG}[a-z]+)\\s+", query_string)
     chunks = [c for c in chunks if c]
     return [c[len(constant.CMD_LANG):] if c.startswith(constant.CMD_LANG) else c for c in chunks]
-
-
-def generate_aql_for_lang_filter(lang, keyword_list, operator, query_param):
-    aql_condition_part = f'SEARCH (d.lang == "{lang}" OR d.name==@query) AND '
-    if operator == 'OR':
-        for keyword in keyword_list:
-            aql_condition_part += (
-                f'(PHRASE(d.content, "{keyword}", "common_text") OR '
-                f'LIKE(d.segmented_text, "%{keyword}%") OR '
-                f'ANALYZER(LIKE(d.name, "%{keyword.lower()}%"), "normalize") OR '
-                f'ANALYZER(LIKE(d.segmented_text, "%{keyword.lower()}%"), "normalize") OR '
-                f'ANALYZER(LIKE(d.name, "%{unidecode(keyword.lower())}%"), "normalize") OR '
-                f'ANALYZER(LIKE(d.segmented_text, "%{unidecode(keyword.lower())}%"), "normalize") OR '
-                f'LIKE(d.name, "%{keyword}%")) OR '
-            )
-        aql_condition_part = aql_condition_part[:-4]
-
-    if operator == 'AND':
-        for keyword in keyword_list:
-            aql_condition_part += (
-                f'(PHRASE(d.content, "{keyword}", "common_text") OR '
-                f'LIKE(d.segmented_text, "%{keyword}%") OR '
-                f'ANALYZER(LIKE(d.name, "%{keyword.lower()}%"), "normalize") OR '
-                f'ANALYZER(LIKE(d.segmented_text, "%{keyword.lower()}%"), "normalize") OR '
-                f'ANALYZER(LIKE(d.name, "%{unidecode(keyword.lower())}%"), "normalize") OR '
-                f'ANALYZER(LIKE(d.segmented_text, "%{unidecode(keyword.lower())}%"), "normalize") OR '
-                f'LIKE(d.name, "%{keyword}%")) AND '
-            )
-        aql_condition_part = aql_condition_part[:-5]
-
-    aql_condition_part += get_filter_part_for_aql(query_param['matchpartial'])
-
-    full_aql = (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-    return full_aql, aql_condition_part
 
 
 def generate_aql_by_collection(search_aql, aql_condition_part, query_param):
