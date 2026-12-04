@@ -795,6 +795,12 @@ def prepare_and_generate_aql_for_lang_filter(search_aql, aql_condition_part, que
     return query_param, search_aql, aql_condition_part
 
 
+def extract_lang_param(query_string):
+    chunks = re.split(f"({constant.CMD_LANG}[a-z]+)\\s+", query_string)
+    chunks = [c for c in chunks if c]
+    return [c[len(constant.CMD_LANG):] if c.startswith(constant.CMD_LANG) else c for c in chunks]
+
+
 def generate_aql_for_lang_filter(lang, keyword_list, operator, query_param):
     aql_condition_part = f'SEARCH (d.lang == "{lang}" OR d.name==@query) AND '
     if operator == 'OR':
@@ -1062,12 +1068,6 @@ def extract_not_param(query_string):
         return not_match[1]
     else:
         return None
-
-
-def extract_lang_param(query_string):
-    chunks = re.split(f"({constant.CMD_LANG}[a-z]+)\\s+", query_string)
-    chunks = [c for c in chunks if c]
-    return [c[len(constant.CMD_LANG):] if c.startswith(constant.CMD_LANG) else c for c in chunks]
 
 
 def generate_aql_by_collection(search_aql, aql_condition_part, query_param):
