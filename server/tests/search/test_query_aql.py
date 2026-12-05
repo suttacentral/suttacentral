@@ -6,7 +6,8 @@ from search.query_aql import construct_search_query_aql, extract_query_condition
     extract_rest_keywords, generate_aql_for_complex_query, prepare_and_generate_aql_for_volpage_filter, \
     generate_aql_for_volpage_filter, generate_aql_for_lang_filter, generate_general_query_aql, get_filter_part_for_aql, \
     get_limit_part_for_aql, get_lang_condition_for_aql, prepare_and_generate_aql_for_reference_filter, \
-    generate_aql_by_collection, extract_lang_param, prepare_and_generate_aql_for_lang_filter
+    generate_aql_by_collection, extract_lang_param, prepare_and_generate_aql_for_lang_filter, LIST_AUTHORS, \
+    LIST_TEXT_BY_LANGUAGE
 
 GENERAL_QUERY_AQL = """\
 FOR d IN instant_search 
@@ -431,10 +432,10 @@ class TestConstructSearchQueryAql:
                     ],
                     after=[
                         '        (CONTAINS(cjk_tokens, "四念處") OR CONTAINS(cjk_tokens, '
-                           '"四念处")) AND (CONTAINS(cjk_tokens, "四聖諦") OR '
-                           'CONTAINS(cjk_tokens, "四圣谛")) FILTER d.is_segmented != True   '
-                           "AND (d.lang IN ['en'] OR d.is_root==null) FILTER (d.root_uid "
-                           '== "ma" OR "ma" IN d.full_path)'
+                        '"四念处")) AND (CONTAINS(cjk_tokens, "四聖諦") OR '
+                        'CONTAINS(cjk_tokens, "四圣谛")) FILTER d.is_segmented != True   '
+                        "AND (d.lang IN ['en'] OR d.is_root==null) FILTER (d.root_uid "
+                        '== "ma" OR "ma" IN d.full_path)'
                     ]
                 )
             ]
@@ -734,6 +735,105 @@ class TestConstructSearchQueryAql:
         with current_app().app_context():
             with pytest.raises(AttributeError, match="module 'search.constant' has no attribute 'CMD_AUTHOR'"):
                 _, _, _ = self.invoke(query='lang:en cats AND dogs')
+
+    def test_list_authors_aql_condition_part(self):
+        aql_condition_part, _, _ = self.invoke(query='list authors')
+        assert aql_condition_part == (
+            '\n'
+            '    SEARCH (PHRASE(d.content, @query, "common_text")\n'
+            '        OR PHRASE(d.name, @query, "common_text")\n'
+            '        OR d.uid == @query\n'
+            '    OR ANALYZER(LIKE(d.name, "%list authors%"), "normalize") ) FILTER '
+            "d.is_segmented != True   AND (d.lang IN ['en'] OR d.is_root==null) "
+        )
+
+    def test_list_authors_bind_param(self):
+        _, bind_param, _ = self.invoke(query='list authors')
+        assert bind_param == {'lang': ['en'], 'query': ''}
+
+    def test_list_authors_search_aql(self):
+        _, _, search_aql = self.invoke(query='list authors')
+        assert search_aql == LIST_AUTHORS
+
+    def test_list_text_by_language_removes_aql_condition_part(self):
+        with current_app().app_context():
+            aql_condition_part, _, _ = self.invoke(query='list en')
+            assert aql_condition_part == (
+                '\n'
+                '    SEARCH (PHRASE(d.content, @query, "common_text")\n'
+                '        OR PHRASE(d.name, @query, "common_text")\n'
+                '        OR d.uid == @query\n'
+                '    OR ANALYZER(LIKE(d.name, "%list en%"), "normalize") ) FILTER '
+                "d.is_segmented != True   AND (d.lang IN ['en'] OR d.is_root==null) "
+            )
+
+    def test_list_text_by_language_bind_param(self):
+        with current_app().app_context():
+            _, bind_param, _ = self.invoke(query='list en')
+            assert bind_param == {'lang': 'en', 'query': 'list en'}
+
+    def test_list_text_by_language_search_aql(self):
+        with current_app().app_context():
+            _, _, search_aql = self.invoke(query='list en')
+            assert search_aql == (
+                'FOR d IN instant_search \n'
+                '    SEARCH (PHRASE(d.content, @query, "common_text")\n'
+                '        OR PHRASE(d.name, @query, "common_text")\n'
+                '        OR d.uid == @query\n'
+                '    OR ANALYZER(LIKE(d.name, "%list en%"), "normalize") ) FILTER '
+                "d.is_segmented != True   AND (d.lang IN ['en'] OR d.is_root==null) \n"
+                'SORT\n'
+                '        d.lang == @lang ? -1 : 1,\n'
+                '        d.is_ebt == true ? -1 : d.is_ebt == false ? 1 : 0,\n'
+                '        d.is_bilara == true ? -1 : 1,\n'
+                '        d.is_segmented == false ? -1 : 1,\n'
+                '        REGEX_REPLACE(d.uid, "([a-z-]+).*", "$1"),\n'
+                '        // handling e.g. pli-tv-bu-vb-pj1 or pli-tv-pj1 UID with variable '
+                'number of parts\n'
+                '        REGEX_TEST(d.uid, "^[a-z]+(?:-[a-z-]+)+\\d+$") ?\n'
+                '            TO_NUMBER(REGEX_REPLACE(d.uid, "^[a-z]+(?:-[a-z-]+)+(\\d+)$", '
+                '"$1")) :\n'
+                '\n'
+                '        // Processing the numeric portion of a standard UID\n'
+                '        LENGTH(SPLIT(REGEX_REPLACE(d.uid, "[a-z-]+(.*)", "$1"), \'.\')) == 0 '
+                '? 0 :\n'
+                '            TO_NUMBER(SPLIT(REGEX_REPLACE(d.uid, "[a-z-]+(.*)", "$1"), '
+                "'.')[0]),\n"
+                '        LENGTH(SPLIT(REGEX_REPLACE(d.uid, "[a-z-]+(.*)", "$1"), \'.\')) <= 1 '
+                '? 0 :\n'
+                '            TO_NUMBER(REGEX_REPLACE(SPLIT(REGEX_REPLACE(d.uid, '
+                '"[a-z-]+(.*)", "$1"), \'.\')[1], "([0-9]+).*", "$1")),\n'
+                '        LENGTH(SPLIT(REGEX_REPLACE(d.uid, "[a-z-]+(.*)", "$1"), \'.\')) <= 2 '
+                '? 0 :\n'
+                '            TO_NUMBER(REGEX_REPLACE(SPLIT(REGEX_REPLACE(d.uid, '
+                '"[a-z-]+(.*)", "$1"), \'.\')[2], "([0-9]+).*", "$1"))\n'
+                '    \n'
+                'LIMIT 0, 10\n'
+                '\n'
+                '    return {\n'
+                '        acronym: d.acronym,\n'
+                '        uid: d.uid,\n'
+                '        lang: d.lang,\n'
+                '        full_lang: d.full_lang,\n'
+                '        root_lang: d.root_lang,\n'
+                '        name: d.name,\n'
+                '        volpage: d.volpage,\n'
+                '        author: d.author,\n'
+                '        author_uid: d.author_uid,\n'
+                '        author_short: d.author_short,\n'
+                '        is_root: d.is_root,\n'
+                '        heading: d.heading,\n'
+                '        content: d.content,\n'
+                '        segmented_uid: d.segmented_uid,\n'
+                '        segmented_text: d.segmented_text,\n'
+                '        is_segmented: d.is_segmented,\n'
+                '        is_bilara_text: d.is_bilara_text,\n'
+                '        param_lang: @lang,\n'
+                '        root_uid: d.root_uid,\n'
+                '        is_article: d.is_article,\n'
+                '        param_query: @query\n'
+                '    }\n'
+                '    \n')
 
 
 class TestExtractQueryConditions:
