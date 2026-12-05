@@ -989,23 +989,6 @@ def get_return_part_for_aql(include_content=True):
     return aql
 
 
-def generate_aql_for_collection_filter(query_param):
-    aql_condition_part = """
-        FILTER (d.root_uid == @query OR @query in d.full_path)
-        FILTER d.is_segmented == False
-        FILTER d.author_uid != null
-    """
-    full_aql = (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_lang_condition_for_aql(query_param['selected_languages']) + '\n' +
-            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-    return full_aql, aql_condition_part
-
-
 def generate_conditions(query_conditions, operator):
     conditions = []
     if operator in query_conditions:
@@ -1076,6 +1059,23 @@ def generate_aql_by_collection(search_aql, aql_condition_part, query_param):
         search_aql, aql_condition_part = generate_aql_for_collection_filter(
             query_param)
     return query_param, search_aql, aql_condition_part
+
+
+def generate_aql_for_collection_filter(query_param):
+    aql_condition_part = """
+        FILTER (d.root_uid == @query OR @query in d.full_path)
+        FILTER d.is_segmented == False
+        FILTER d.author_uid != null
+    """
+    full_aql = (
+            AQL_INSTANT_SEARCH_FIRST_PART +
+            aql_condition_part + '\n' +
+            get_lang_condition_for_aql(query_param['selected_languages']) + '\n' +
+            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
+            get_return_part_for_aql(True) + '\n'
+    )
+
+    return full_aql, aql_condition_part
 
 
 def generate_aql_for_list_authors_command(search_aql, aql_condition_part, query_param):
