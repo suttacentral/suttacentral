@@ -100,6 +100,10 @@ def construct_search_query_aql(
 
 
 def general_search_aql(aql_condition_part, limit, offset):
+    return sorted_search_aql(aql_condition_part, limit, offset)
+
+
+def sorted_search_aql(aql_condition_part, limit, offset):
     return (
             AQL_INSTANT_SEARCH_FIRST_PART +
             aql_condition_part + '\n' +
@@ -110,13 +114,11 @@ def general_search_aql(aql_condition_part, limit, offset):
 
 
 def complex_search_aql(aql_condition_part, limit, offset):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_sort_part_for_aql() + '\n' +
-            get_limit_part_for_aql(limit, offset) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
+    return sorted_search_aql(aql_condition_part, limit, offset)
+
+
+def author_filter_search_aql(aql_condition_part, limit, offset):
+    return sorted_search_aql(aql_condition_part, limit, offset)
 
 
 def and_operator_search_aql(aql_condition_part, limit, offset):
@@ -150,16 +152,6 @@ def chinese_keywords_search_aql(aql_condition_part, limit, offset):
     return (
             AQL_INSTANT_SEARCH_FIRST_PART +
             aql_condition_part + '\n' +
-            get_limit_part_for_aql(limit, offset) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-
-def author_filter_search_aql(aql_condition_part, limit, offset):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_sort_part_for_aql() + '\n' +
             get_limit_part_for_aql(limit, offset) + '\n' +
             get_return_part_for_aql(True) + '\n'
     )
