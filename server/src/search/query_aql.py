@@ -112,6 +112,10 @@ def sorted_search_aql(aql_condition_part, limit, offset):
 
 
 def and_operator_search_aql(aql_condition_part, limit, offset):
+    return unsorted_search_aql(aql_condition_part, limit, offset)
+
+
+def unsorted_search_aql(aql_condition_part, limit, offset):
     return (
             AQL_INSTANT_SEARCH_FIRST_PART +
             aql_condition_part + '\n' +
@@ -121,48 +125,23 @@ def and_operator_search_aql(aql_condition_part, limit, offset):
 
 
 def not_operator_search_aql(aql_condition_part, limit, offset):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(limit, offset) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
+    return unsorted_search_aql(aql_condition_part, limit, offset)
 
 
 def multi_keyword_search_aql(aql_condition_part, limit, offset):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(limit, offset) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
+    return unsorted_search_aql(aql_condition_part, limit, offset)
 
 
 def chinese_keywords_search_aql(aql_condition_part, limit, offset):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(limit, offset) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
+    return unsorted_search_aql(aql_condition_part, limit, offset)
 
 
 def title_filter_search_aql(aql_condition_part, limit, offset):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(limit, offset) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
+    return unsorted_search_aql(aql_condition_part, limit, offset)
 
 
 def lang_filter_search_aql(aql_condition_part, limit, offset):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(limit, offset) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
+    return unsorted_search_aql(aql_condition_part, limit, offset)
 
 
 def collection_filter_search_aql(aql_condition_part, query_param):
