@@ -84,14 +84,14 @@ def construct_search_query_aql(
 
     # These variables might not be used due to reassignment in the following conditional
     aql_condition_part = general_aql_condition_part(matchpartial, query, selected_languages)
-    search_aql = general_search_aql(aql_condition_part, limit, offset)
+    search_aql = sorted_search_aql(aql_condition_part, limit, offset)
 
     query_conditions = extract_query_conditions(query)
     bind_param = bind_params(query_param)
 
     if is_complex_query(query_conditions):
         aql_condition_part = complex_aql_condition_part(query_conditions, query_param)
-        search_aql = complex_search_aql(aql_condition_part, query_param)
+        search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
     else:
         search_aql, aql_condition_part = generate_aql_for_simple_query(search_aql, aql_condition_part, query_param)
         bind_param = bind_params(query_param)
@@ -99,12 +99,31 @@ def construct_search_query_aql(
     return aql_condition_part, bind_param, search_aql
 
 
-def general_search_aql(aql_condition_part, limit, offset):
+def sorted_search_aql(aql_condition_part, limit, offset):
     return (
             AQL_INSTANT_SEARCH_FIRST_PART +
             aql_condition_part + '\n' +
             get_sort_part_for_aql() + '\n' +
             get_limit_part_for_aql(limit, offset) + '\n' +
+            get_return_part_for_aql(True) + '\n'
+    )
+
+
+def unsorted_search_aql(aql_condition_part, limit, offset):
+    return (
+            AQL_INSTANT_SEARCH_FIRST_PART +
+            aql_condition_part + '\n' +
+            get_limit_part_for_aql(limit, offset) + '\n' +
+            get_return_part_for_aql(True) + '\n'
+    )
+
+
+def language_search_aql(aql_condition_part, query_param):
+    return (
+            AQL_INSTANT_SEARCH_FIRST_PART +
+            aql_condition_part + '\n' +
+            get_lang_condition_for_aql(query_param['selected_languages']) + '\n' +
+            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
             get_return_part_for_aql(True) + '\n'
     )
 
@@ -220,16 +239,6 @@ def complex_aql_condition_part(query_conditions, query_param):
     return aql_condition_part
 
 
-def complex_search_aql(aql_condition_part, query_param):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_sort_part_for_aql() + '\n' +
-            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-
 def is_chinese_ex(query_conditions):
     keyword_list = []
     if 'or' in query_conditions:
@@ -244,23 +253,21 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
 
     if contains_only_not(query):
         aql_condition_part = not_operator_aql_condition_part(query, query_param)
-        search_aql = not_operator_search_aql(aql_condition_part, query_param)
+        search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
 
     if contains_and_operator(query):
         keywords = query_param['query'].split(constant.OPERATOR_AND)
         aql_condition_part = and_operator_aql_condition_part(keywords, query_param)
-        search_aql = and_operator_search_aql(aql_condition_part, query_param)
+        search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
 
     if is_chinese_and_contains_spaces(query_param):
         aql_condition_part = chinese_keywords_aql_condition_part(query_param)
-        search_aql = chinese_keywords_search_aql(
-            aql_condition_part, query_param['limit'], query_param['offset']
-        )
+        search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
 
     if query_param['query'].startswith(constant.CMD_BY):
         # All author queries are complex, so we never get to here.
         aql_condition_part = author_filter_aql_condition_part()
-        search_aql = author_filter_search_aql(aql_condition_part, query_param)
+        search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         query_param['query'] = query_param['query'][len(constant.CMD_BY):]
 
     if query_param['query'].startswith(constant.CMD_VOLPAGE):
@@ -276,21 +283,21 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
         if constant.OPERATOR_AND not in query:
             keywords = query.split(' ')
             aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
-            search_aql = multi_keyword_search_aql(aql_condition_part, query_param)
+            search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         else:
             keywords = query.split(constant.OPERATOR_AND)
             aql_condition_part = and_operator_aql_condition_part(keywords, query_param)
-            search_aql = and_operator_search_aql(aql_condition_part, query_param)
+            search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
 
     if constant.OPERATOR_OR in query_param['query']:
         keywords = query_param['query'].split(constant.OPERATOR_OR)
         aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
-        search_aql = multi_keyword_search_aql(aql_condition_part, query_param)
+        search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
 
     if query_param['query'].startswith(constant.CMD_IN):
         query_param['query'] = query_param['query'][len(constant.CMD_IN):].lower()
         aql_condition_part = collection_filter_aql_condition_part()
-        search_aql = collection_filter_search_aql(aql_condition_part, query_param)
+        search_aql = language_search_aql(aql_condition_part, query_param)
 
     if query_param['query'] == constant.CMD_LIST_AUTHORS:
         search_aql = LIST_AUTHORS
@@ -306,7 +313,7 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
 
     if starts_with_title_command(query):
         aql_condition_part = title_filter_aql_condition_part()
-        search_aql = title_filter_search_aql(aql_condition_part, query_param)
+        search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         query_param['query'] = query_param['query'][len(constant.CMD_TITLE):]
 
     if is_language(query):
@@ -314,7 +321,7 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
         if len(lang_param) > 1:
             keyword_list, operator = lang_filter_details(lang_param)
             aql_condition_part = lang_filter_aql_condition_part(keyword_list, lang_param[0], operator, query_param)
-            search_aql = lang_filter_search_aql(aql_condition_part, query_param)
+            search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
 
     return search_aql, aql_condition_part
 
@@ -373,24 +380,6 @@ def and_operator_aql_condition_part(keywords, query_param):
     return aql_condition_part
 
 
-def and_operator_search_aql(aql_condition_part, query_param):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-
-def multi_keyword_search_aql(aql_condition_part, query_param):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-
 def multi_keyword_aql_condition_part(keywords, query_param):
     contains_special_command = any(cmd in query_param['query'] for cmd in [
         constant.CMD_LIST_AUTHORS, constant.CMD_VOLPAGE, constant.CMD_IN,
@@ -435,15 +424,6 @@ def multi_keyword_aql_condition_part(keywords, query_param):
 
 def contains_only_not(query):
     return constant.OPERATOR_NOT in query and 'AND' not in query and 'OR' not in query
-
-
-def not_operator_search_aql(aql_condition_part, query_param):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
 
 
 def not_operator_aql_condition_part(keywords, query_param):
@@ -496,29 +476,6 @@ def chinese_keywords_aql_condition_part(query_param):
     return aql_condition_part
 
 
-def chinese_keywords_search_aql(aql_condition_part, limit, offset):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(limit, offset) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-
-def prepare_and_generate_aql_for_multi_chinese_keywords(search_aql, aql_condition_part, query_param):
-    query = query_param['query']
-    if is_chinese_with_multiple_keywords(query):
-        if constant.OPERATOR_AND not in query:
-            keywords = query.split(' ')
-            aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
-            search_aql = multi_keyword_search_aql(aql_condition_part, query_param)
-        else:
-            keywords = query.split(constant.OPERATOR_AND)
-            aql_condition_part = and_operator_aql_condition_part(keywords, query_param)
-            search_aql = and_operator_search_aql(aql_condition_part, query_param)
-    return search_aql, aql_condition_part
-
-
 def is_chinese_with_multiple_keywords(query):
     return is_chinese(query) and ' ' in query
 
@@ -530,30 +487,11 @@ def author_filter_aql_condition_part():
     '''
 
 
-def author_filter_search_aql(aql_condition_part, query_param):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_sort_part_for_aql() + '\n' +
-            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-
 def title_filter_aql_condition_part():
     return '''
         SEARCH PHRASE(d.name, @query, "common_text")
         FILTER d.is_segmented == False
         '''
-
-
-def title_filter_search_aql(aql_condition_part, query_param):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
 
 
 def prepare_and_generate_aql_for_volpage_filter(search_aql, query_param):
@@ -785,15 +723,6 @@ def lang_filter_aql_condition_part(keyword_list, lang, operator, query_param):
     return aql_condition_part
 
 
-def lang_filter_search_aql(aql_condition_part, query_param):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
-
-
 def extract_query_conditions(param):
     param = re.sub(r'(\w+): ', r'\1:', param)
     result = {}
@@ -1012,16 +941,6 @@ def collection_filter_aql_condition_part():
         FILTER d.is_segmented == False
         FILTER d.author_uid != null
     """
-
-
-def collection_filter_search_aql(aql_condition_part, query_param):
-    return (
-            AQL_INSTANT_SEARCH_FIRST_PART +
-            aql_condition_part + '\n' +
-            get_lang_condition_for_aql(query_param['selected_languages']) + '\n' +
-            get_limit_part_for_aql(query_param['limit'], query_param['offset']) + '\n' +
-            get_return_part_for_aql(True) + '\n'
-    )
 
 
 def is_list_language(split_query):
