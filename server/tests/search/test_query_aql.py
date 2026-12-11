@@ -8,8 +8,7 @@ from search.query_aql import construct_search_query_aql, extract_query_condition
     extract_rest_keywords, prepare_and_generate_aql_for_volpage_filter, \
     volpage_filter_search_aql, get_filter_part_for_aql, \
     get_limit_part_for_aql, get_lang_condition_for_aql, \
-    extract_lang_param, LIST_AUTHORS, general_search_aql, \
-    general_aql_condition_part, bind_params, and_operator_aql_condition_part
+    extract_lang_param, LIST_AUTHORS, general_aql_condition_part, bind_params, sorted_search_aql
 
 GENERAL_QUERY_AQL = """\
 FOR d IN instant_search 
@@ -1164,7 +1163,7 @@ def test_extract_lang_param(query, languages):
 
 
 def test_general_search_aql():
-    assert general_search_aql('SOME AQL CONDITION', 10, 0) == (
+    assert sorted_search_aql('SOME AQL CONDITION', 10, 0) == (
         'FOR d IN instant_search SOME AQL CONDITION\n'
         'SORT\n'
         '        d.lang == @lang ? -1 : 1,\n'

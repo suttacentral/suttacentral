@@ -84,23 +84,21 @@ def construct_search_query_aql(
 
     # These variables might not be used due to reassignment in the following conditional
     aql_condition_part = general_aql_condition_part(matchpartial, query, selected_languages)
-    search_aql = general_search_aql(aql_condition_part, limit, offset)
+    search_aql = sorted_search_aql(aql_condition_part, limit, offset)
 
     query_conditions = extract_query_conditions(query)
     bind_param = bind_params(query_param)
 
     if is_complex_query(query_conditions):
         aql_condition_part = complex_aql_condition_part(query_conditions, query_param)
-        search_aql = complex_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
+        limit1 = query_param['limit']
+        offset1 = query_param['offset']
+        search_aql = sorted_search_aql(aql_condition_part, limit1, offset1)
     else:
         search_aql, aql_condition_part = generate_aql_for_simple_query(search_aql, aql_condition_part, query_param)
         bind_param = bind_params(query_param)
 
     return aql_condition_part, bind_param, search_aql
-
-
-def general_search_aql(aql_condition_part, limit, offset):
-    return sorted_search_aql(aql_condition_part, limit, offset)
 
 
 def sorted_search_aql(aql_condition_part, limit, offset):
@@ -111,14 +109,6 @@ def sorted_search_aql(aql_condition_part, limit, offset):
             get_limit_part_for_aql(limit, offset) + '\n' +
             get_return_part_for_aql(True) + '\n'
     )
-
-
-def complex_search_aql(aql_condition_part, limit, offset):
-    return sorted_search_aql(aql_condition_part, limit, offset)
-
-
-def author_filter_search_aql(aql_condition_part, limit, offset):
-    return sorted_search_aql(aql_condition_part, limit, offset)
 
 
 def and_operator_search_aql(aql_condition_part, limit, offset):
@@ -326,7 +316,9 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
     if query_param['query'].startswith(constant.CMD_BY):
         # All author queries are complex, so we never get to here.
         aql_condition_part = author_filter_aql_condition_part()
-        search_aql = author_filter_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
+        limit = query_param['limit']
+        offset = query_param['offset']
+        search_aql = sorted_search_aql(aql_condition_part, limit, offset)
         query_param['query'] = query_param['query'][len(constant.CMD_BY):]
 
     if query_param['query'].startswith(constant.CMD_VOLPAGE):
