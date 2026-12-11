@@ -5,10 +5,12 @@ from common.utils import current_app
 from compare import changes, Replaced
 from search import constant
 from search.query_aql import construct_search_query_aql, extract_query_conditions, is_complex_query, \
-    extract_rest_keywords, prepare_and_generate_aql_for_volpage_filter, \
+    extract_rest_keywords, \
     volpage_filter_search_aql, get_filter_part_for_aql, \
     get_limit_part_for_aql, get_lang_condition_for_aql, \
-    extract_lang_param, LIST_AUTHORS, general_aql_condition_part, bind_params, sorted_search_aql
+    extract_lang_param, LIST_AUTHORS, general_aql_condition_part, sorted_search_aql, \
+    volpage_filter_details, standardization_volpage, roman_to_int, \
+    Query, QueryType, bind_params
 
 GENERAL_QUERY_AQL = """\
 FOR d IN instant_search 
@@ -131,7 +133,7 @@ def query_param() -> dict:
     return {
         'lang': 'en',
         'limit': 10,
-        'matchpartial': False,
+        'matchpartial': 'False',
         'offset': 0,
         'query': 'ghosts',
         'selected_languages': ['en']
@@ -145,6 +147,34 @@ def author_command():
     constant.CMD_AUTHOR = constant.CMD_BY
     yield
     del constant.CMD_AUTHOR
+
+
+@pytest.fixture
+def with_iso_langauge_codes():
+    with current_app().app_context():
+        get_db().collection('language').truncate()
+        get_db().collection('language').insert(
+            {
+                "uid": "en",
+                "name": "English",
+                "is_root": False,
+                "iso_code": "en",
+                "localized": True,
+                "localized_percent": 100
+            }
+        )
+        get_db().collection('language').insert(
+            {
+                "uid": "de",
+                "name": "Deutsch",
+                "is_root": False,
+                "iso_code": "de",
+                "localized": True,
+                "localized_percent": 75
+            }
+        )
+        yield
+        get_db().collection('language').truncate()
 
 
 class TestConstructSearchQueryAql:
@@ -899,9 +929,8 @@ class TestConstructSearchQueryAql:
             _, bind_param, _ = self.invoke(query='list en')
             assert bind_param == {'lang': 'en', 'query': 'list en'}
 
-    def test_list_text_by_language_search_aql(self):
+    def test_list_text_by_language_search_aql(self, with_iso_langauge_codes):
         with current_app().app_context():
-            get_db().collection('language').insert({'iso_code': 'en'})
             _, _, search_aql = self.invoke(query='list en')
             assert search_aql == (
                 '\n'
@@ -1042,12 +1071,6 @@ class TestIsComplexQuery:
         assert is_complex_query(query_conditions) is is_complex
 
 
-def test_complex_query_bind_params(query_param):
-    query_param['query'] = 'by:sujato cat OR dog'
-    bind_param = bind_params(query_param)
-    assert bind_param == {'lang': 'en', 'query': 'by:sujato cat OR dog'}
-
-
 class TestExtractRestKeywords:
     def test_adds_or_to_result(self):
         result = {}
@@ -1081,58 +1104,6 @@ class TestExtractRestKeywords:
         param = 'ghosts goblins witches'
         extract_rest_keywords(result, param)
         assert result == {'or': ['ghosts goblins witches']}
-
-
-class TestPrepareAndGenerateAqlForVolpageFilter:
-    @pytest.fixture
-    def volpage_query_param(self, query_param) -> dict:
-        query_param['query'] = 'volpage:M II 246'
-        return query_param
-
-    def test_returns_modified_query_param(self, volpage_query_param):
-        new_query_param, _ = prepare_and_generate_aql_for_volpage_filter(
-            search_aql='',
-            query_param=volpage_query_param
-        )
-
-        assert new_query_param['query'] == 'Mn II 246'
-
-    def test_query_param_passed_is_also_changed(self, volpage_query_param):
-        old_query_param = volpage_query_param.copy()
-
-        _, _ = prepare_and_generate_aql_for_volpage_filter(
-            search_aql='',
-            query_param=old_query_param
-        )
-
-        assert old_query_param['query'] == 'Mn II 246'
-
-    def test_search_aql_param_is_unchanged(self, volpage_query_param):
-        search_aql_param = 'abc123'
-
-        _, _ = prepare_and_generate_aql_for_volpage_filter(
-            search_aql=search_aql_param,
-            query_param=volpage_query_param
-        )
-
-        assert search_aql_param == 'abc123'
-
-    def test_returned_aql_has_many_lines(self, volpage_query_param):
-        _, search_aql_returned = prepare_and_generate_aql_for_volpage_filter(
-            search_aql='',
-            query_param=volpage_query_param
-        )
-
-        assert len(search_aql_returned.splitlines()) == 40
-
-    def test_search_aql_unchanged_when_not_a_volpage_query(self, query_param):
-        search_aql_in = 'SOME SEARCH AQL'
-        _, search_aql_out = prepare_and_generate_aql_for_volpage_filter(search_aql_in, query_param)
-        assert search_aql_in == search_aql_out
-
-    def test_search_aql_discarded_when_volpage_query(self, volpage_query_param):
-        _, search_aql = prepare_and_generate_aql_for_volpage_filter('SOME SEARCH AQL', volpage_query_param)
-        assert 'SOME SEARCH AQL' not in search_aql
 
 
 class TestGenerateAqlForVolpageFilter:
@@ -1302,3 +1273,204 @@ def test_get_limit_part_for_aql():
 )
 def test_lang_condition_for_aql(selected_languages, aql):
     assert get_lang_condition_for_aql(selected_languages) == aql
+
+
+class TestQuery:
+    @pytest.mark.parametrize(
+        'query_str,query_type',
+        [
+            ('ghosts', QueryType.GENERAL),
+            ('by:sujato ghosts', QueryType.IS_COMPLEX),
+            ('ghosts NOT ghouls', QueryType.CONTAINS_ONLY_NOT),
+            ('ghosts AND ghouls', QueryType.CONTAINS_AND),
+            ('ghosts OR ghouls', QueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND),
+            ('lang:en ghosts', QueryType.IS_LANGUAGE),
+            ('lang:en ghosts OR ghouls', QueryType.IS_LANGUAGE),
+            ('四念处', QueryType.IS_CHINESE_WITHOUT_SPACES),
+            ('四念处 四圣谛', QueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND),
+            # FIXME: Should be IS_CHINESE_WITH_SPACES_WITH_AND
+            ('四念处 AND 四圣谛', QueryType.CONTAINS_AND),
+            # FIXME: by: and in: always result in complex query
+            # ('by:sujato ghosts', QueryType.HAS_BY_FILTER),
+            # ('in:mn ghosts', QueryType.HAS_IN_FILTER),
+            ('title:ghosts', QueryType.IS_TITLE),
+            ('volpage:SN ii 4', QueryType.IS_VOLPAGE),
+            ('list authors', QueryType.IS_LIST_AUTHORS),
+            ('list en', QueryType.IS_LIST_LANGUAGE),
+            ('list de', QueryType.IS_LIST_LANGUAGE),
+            ('lang:', QueryType.GENERAL),
+            ('lang:en', QueryType.GENERAL),
+            ('lang:en ghosts', QueryType.IS_LANGUAGE),
+        ]
+    )
+    def test_query_type(self, query_str, query_type):
+        query = Query(query_str)
+        assert query.query_type() == query_type
+
+    def test_is_chinese_with_spaces_without_and(self):
+        query = Query('四念处 四圣谛')
+        assert query.is_chinese_with_spaces_without_and()
+        query = Query('四念处 AND 四圣谛')
+        assert not query.is_chinese_with_spaces_without_and()
+
+    def test_is_chinese_with_spaces_with_and(self):
+        query = Query('四念处 四圣谛')
+        assert not query.is_chinese_with_spaces_with_and()
+        query = Query('四念处 AND 四圣谛')
+        assert query.is_chinese_with_spaces_with_and()
+
+    @pytest.mark.parametrize(
+        'query,has_param',
+        [
+            ('lang:', False),
+            ('lang:en', False),
+            ('lang:en ghosts', True),
+        ]
+    )
+    def test_has_lang_param(self, query, has_param):
+        query = Query(query)
+        assert query.has_lang_param() == has_param
+
+    @pytest.mark.parametrize(
+        'query,is_complex',
+        [
+            ('ghosts', False),
+            ('by:sujato ghosts', True),
+            ('ghosts OR goblins', False),
+            ('in:mn', False),
+            ('in:mn ghosts', True),
+            ('in:mn ghosts OR goblins', True),
+            ('in:mn by:sujato', False),
+            ('in:mn by:sujato ghosts', True),
+            ('ghosts NOT goblins', False),
+            ('by:sujato ghosts NOT goblins', True),
+            ('ebs: ghosts', False),
+            ('by:sujato ebs: ghosts', True),
+        ]
+    )
+    def test_is_complex(self, query, is_complex):
+        assert Query(query).is_complex() is is_complex
+
+
+class TestBindParams:
+    @pytest.mark.parametrize(
+        'query_str,bind_query',
+        [
+            # FIXME: by: and in: filters always result in a complex query.
+            # ('by:sujato ghosts', 'sujato ghosts'),
+            # ('in:mn ghosts', 'mn ghosts'),
+            ('ghosts', 'ghosts'),
+            ('ref:xyz', 'xyz'),
+            ('list en', 'list en'),
+            ('list authors', ''),
+            ('title:ghosts', 'ghosts'),
+            ('volpage:SN ii 4', 'SN ii 4'),
+            ('volpage:sn ii 4', 'sn ii 4'),
+            ('volpage:SN ii', 'SN ii'),
+            ('volpage:S.II,236', 'Sn II 236'),
+            ('by:sujato cat OR dog', 'by:sujato cat OR dog')
+        ]
+    )
+    def test_query(self, query_param, query_str, bind_query):
+        with current_app().app_context():
+            query_param['query'] = query_str
+            query = Query(query_str)
+            assert bind_params(query_param, query)['query'] == bind_query
+
+    @pytest.mark.parametrize(
+        'query_str,language',
+        [
+            ('ghosts', 'en'),
+            ('by:sujato ghosts', 'en'),
+            ('ref:xyz', 'en'),
+            ('in:mn ghosts', 'en'),
+            ('list en', 'en'),
+            ('list de', 'de'),
+            ('list aa', 'en'),
+            ('list authors', ['en']),
+            ('title:ghosts', 'en'),
+            ('volpage:SN ii 4', 'en'),
+            ('by:sujato cat OR dog', 'en')
+        ]
+    )
+    def test_language(self, with_iso_langauge_codes, query_param, query_str, language):
+        query_param['query'] = query_str
+        query = Query(query_str)
+        assert bind_params(query_param, query)['lang'] == language
+
+
+class TestVolpageFilterDetails:
+    @pytest.mark.parametrize(
+        'query,volpages',
+        [
+            (
+                    'volpage:SN ii 4',
+                    ['PTS 2.4', 'SN ii 1', 'SN ii 2', 'SN ii 3', 'SN ii 4', 'SN ii 5', 'SN ii 6', 'SN ii 7']
+            )
+        ]
+    )
+    def test_possible_volpages(self, query_param, query, volpages):
+        query_param['query'] = query
+        query_obj = Query(query)
+        _, possible_volpages = volpage_filter_details(query_obj)
+        possible_volpages.sort()
+        assert possible_volpages == volpages
+
+    @pytest.mark.parametrize(
+        'query,first_part_of_volpage',
+        [
+            ('volpage:SN ii 4', 'SN'),
+        ]
+    )
+    def test_first_part_of_volpage(self, query_param, query, first_part_of_volpage):
+        query_param['query'] = query
+        query_obj = Query(query)
+        actual, _ = volpage_filter_details(query_obj)
+        assert actual == first_part_of_volpage
+
+
+def test_standardization_volpage():
+    assert standardization_volpage('Vin IV 4') == 'PTS 4.4'
+    assert standardization_volpage('Vin I 4') == 'PTS 1.4'
+    assert standardization_volpage('pts I 4') == 'PTS 1.4'
+    assert standardization_volpage('D I 4') == 'PTS 1.4'
+    assert standardization_volpage('d i 4') == 'PTS 1.4'
+
+
+def test_roman_to_int():
+    assert roman_to_int('I') == 1
+    assert roman_to_int('II') == 2
+    assert roman_to_int('III') == 3
+    assert roman_to_int('IV') == 4
+    assert roman_to_int('V') == 5
+    assert roman_to_int('VI') == 6
+    assert roman_to_int('VII') == 7
+    assert roman_to_int('VIII') == 8
+    assert roman_to_int('IX') == 9
+    assert roman_to_int('X') == 10
+    assert roman_to_int('XI') == 11
+    assert roman_to_int('XII') == 12
+    assert roman_to_int('XIII') == 13
+    assert roman_to_int('XIV') == 14
+    assert roman_to_int('XV') == 15
+    assert roman_to_int('XVI') == 16
+    assert roman_to_int('XVII') == 17
+    assert roman_to_int('XVIII') == 18
+    assert roman_to_int('XIX') == 19
+    assert roman_to_int('XX') == 20
+    assert roman_to_int('XXI') == 21
+    assert roman_to_int('XXII') == 22
+    assert roman_to_int('XXIII') == 23
+    assert roman_to_int('XXIV') == 24
+    assert roman_to_int('XXV') == 25
+    assert roman_to_int('i') == 1
+    assert roman_to_int('ii') == 2
+    assert roman_to_int('iii') == 3
+    assert roman_to_int('iv') == 4
+    assert roman_to_int('v') == 5
+    assert roman_to_int('vi') == 6
+    assert roman_to_int('vii') == 7
+    assert roman_to_int('viii') == 8
+    assert roman_to_int('ix') == 9
+    assert roman_to_int('x') == 10
+    assert roman_to_int('xi') == 11
