@@ -307,9 +307,10 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
     split_query = query.split(' ')
     if len(split_query) > 1 and split_query[0] == constant.CMD_LIST:
         search_aql = list_language_search_aql()
-        if split_query[1] in list(get_db().aql.execute('FOR l IN language RETURN l.iso_code')):
-            # Query params are modified here.
-            query_param['lang'] = split_query[1]
+        language = split_query[1]
+        available_languages = list(get_db().aql.execute('FOR l IN language RETURN l.iso_code'))
+        if language in available_languages:
+            query_param['lang'] = language
 
     if starts_with_title_command(query):
         aql_condition_part = title_filter_aql_condition_part()
