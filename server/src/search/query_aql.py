@@ -316,7 +316,7 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
         search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         query_param['query'] = query_param['query'][len(constant.CMD_TITLE):]
 
-    if is_language(query):
+    if query.startswith(constant.CMD_LANG):
         lang_param = extract_lang_param(query)
         if len(lang_param) > 1:
             keyword_list, operator = lang_filter_details(lang_param)
@@ -679,10 +679,6 @@ def lang_filter_details(lang_param):
     else:
         keyword_list.append(keyword)
     return keyword_list, operator
-
-
-def is_language(query):
-    return query.startswith(constant.CMD_LANG)
 
 
 def extract_lang_param(query_string):
