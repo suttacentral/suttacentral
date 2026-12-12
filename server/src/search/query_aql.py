@@ -302,8 +302,7 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
         search_aql = LIST_AUTHORS
         query_param['query'] = ''
         query_param['lang'] = query_param['selected_languages']
-
-    if starts_with_title_command(query):
+    elif starts_with_title_command(query):
         aql_condition_part = title_filter_aql_condition_part()
         search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         query_param['query'] = query_param['query'][len(constant.CMD_TITLE):]
