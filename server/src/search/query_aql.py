@@ -294,6 +294,7 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
         aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
         search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
     elif query_param['query'].startswith(constant.CMD_IN):
+        # Query params are modified here.
         query_param['query'] = query_param['query'][len(constant.CMD_IN):].lower()
         aql_condition_part = collection_filter_aql_condition_part()
         search_aql = language_search_aql(aql_condition_part, query_param)
@@ -305,8 +306,8 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
     query = query_param['query']
     split_query = query.split(' ')
     if len(split_query) > 1 and split_query[0] == constant.CMD_LIST:
+        search_aql = list_language_search_aql()
         if split_query[1] in list(get_db().aql.execute('FOR l IN language RETURN l.iso_code')):
-            search_aql = list_language_search_aql()
             # Query params are modified here.
             query_param['lang'] = split_query[1]
 
