@@ -289,18 +289,15 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
             aql_condition_part = and_operator_aql_condition_part(keywords, query_param)
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         return search_aql, aql_condition_part
-
-    if constant.OPERATOR_OR in query_param['query']:
+    elif constant.OPERATOR_OR in query_param['query']:
         keywords = query_param['query'].split(constant.OPERATOR_OR)
         aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
         search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-
-    if query_param['query'].startswith(constant.CMD_IN):
+    elif query_param['query'].startswith(constant.CMD_IN):
         query_param['query'] = query_param['query'][len(constant.CMD_IN):].lower()
         aql_condition_part = collection_filter_aql_condition_part()
         search_aql = language_search_aql(aql_condition_part, query_param)
-
-    if query_param['query'] == constant.CMD_LIST_AUTHORS:
+    elif query_param['query'] == constant.CMD_LIST_AUTHORS:
         search_aql = LIST_AUTHORS
         query_param['query'] = ''
         query_param['lang'] = query_param['selected_languages']
