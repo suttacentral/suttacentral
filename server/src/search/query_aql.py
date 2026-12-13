@@ -248,76 +248,119 @@ def is_chinese_ex(query_conditions):
     return any(is_chinese(keyword) for keyword in keyword_list)
 
 
-def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
-    query = query_param['query']
+class SimpleQuery:
+    def __init__(self, query: str):
+        self._query = query
 
-    if contains_only_not(query):
-        aql_condition_part = not_operator_aql_condition_part(query, query_param)
+    def contains_only_not(self) -> bool:
+        return constant.OPERATOR_NOT in self._query and 'AND' not in self._query and 'OR' not in self._query
+
+    def contains_and(self) -> bool:
+        return constant.OPERATOR_AND in self._query
+
+    def is_chinese_and_contains_spaces(self) -> bool:
+        return is_chinese(self._query) and ' ' not in self._query
+
+    def is_chinese_with_multiple_keywords(self):
+        return is_chinese(self._query) and ' ' in self._query
+
+    def has_by_filter(self) -> bool:
+        return self._query.startswith(constant.CMD_BY)
+
+    def has_in_filter(self) -> bool:
+        return self._query.startswith(constant.CMD_IN)
+
+    def is_volpage(self) -> bool:
+        return self._query.startswith(constant.CMD_VOLPAGE)
+
+    def is_reference(self):
+        return self._query.startswith(constant.CMD_REFERENCE)
+
+    def is_title(self):
+        return self._query.startswith(constant.CMD_TITLE)
+
+    def is_language(self):
+        self._query.startswith(constant.CMD_LANG)
+
+    def is_list_authors(self):
+        return self._query == constant.CMD_LIST_AUTHORS
+
+    def is_list_language(self):
+        return len(self._query.split(' ')) > 1 and self._query.split(' ')[0] == constant.CMD_LIST
+
+    def has_or_but_not_language_command(self):
+        return constant.OPERATOR_OR in self._query and not self._query.startswith(constant.CMD_LANG)
+
+
+def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
+    query = SimpleQuery(query_param['query'])
+    if query.contains_only_not():
+        aql_condition_part = not_operator_aql_condition_part(query_param['query'], query_param)
         search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         return search_aql, aql_condition_part
-    elif contains_and_operator(query):
+    elif query.contains_and():
         keywords = query_param['query'].split(constant.OPERATOR_AND)
         aql_condition_part = and_operator_aql_condition_part(keywords, query_param)
         search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         return search_aql, aql_condition_part
-    elif is_chinese_and_contains_spaces(query_param):
+    elif query.is_chinese_and_contains_spaces():
         aql_condition_part = chinese_keywords_aql_condition_part(query_param)
         search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         return search_aql, aql_condition_part
-    elif query_param['query'].startswith(constant.CMD_BY):
+    elif query.has_by_filter():
         # All author queries are complex, so we never get to here.
         aql_condition_part = author_filter_aql_condition_part()
         search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         query_param['query'] = query_param['query'][len(constant.CMD_BY):]
         return search_aql, aql_condition_part
-    elif query_param['query'].startswith(constant.CMD_VOLPAGE):
+    elif query.is_volpage():
         first_part_of_volpage, possible_volpages = volpage_filter_details(query_param)
         search_aql = volpage_filter_search_aql(possible_volpages, first_part_of_volpage)
         return search_aql, aql_condition_part
-    elif is_reference(query):
-        query = query[len(constant.CMD_REFERENCE):].strip()
+    elif query.is_reference():
+        query = query_param['query'][len(constant.CMD_REFERENCE):].strip()
         search_aql = reference_filter_search_aql()
         query_param['query'] = query
         return search_aql, aql_condition_part
-    elif is_chinese_with_multiple_keywords(query):
-        if constant.OPERATOR_AND not in query:
-            keywords = query.split(' ')
+    elif query.is_chinese_with_multiple_keywords():
+        if not query.contains_and():
+            keywords = query_param['query'].split(' ')
             aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         else:
-            keywords = query.split(constant.OPERATOR_AND)
+            keywords = query_param['query'].split(constant.OPERATOR_AND)
             aql_condition_part = and_operator_aql_condition_part(keywords, query_param)
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         return search_aql, aql_condition_part
-    elif constant.OPERATOR_OR in query_param['query'] and not query.startswith(constant.CMD_LANG):
+    elif query.has_or_but_not_language_command():
         keywords = query_param['query'].split(constant.OPERATOR_OR)
         aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
         search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         return search_aql, aql_condition_part
-    elif query_param['query'].startswith(constant.CMD_IN):
+    elif query.has_in_filter():
         query_param['query'] = query_param['query'][len(constant.CMD_IN):].lower()
         aql_condition_part = collection_filter_aql_condition_part()
         search_aql = language_search_aql(aql_condition_part, query_param)
         return search_aql, aql_condition_part
-    elif query_param['query'] == constant.CMD_LIST_AUTHORS:
+    elif query.is_list_authors():
         search_aql = LIST_AUTHORS
         query_param['query'] = ''
         query_param['lang'] = query_param['selected_languages']
         return search_aql, aql_condition_part
-    elif starts_with_title_command(query):
+    elif query.is_title():
         aql_condition_part = title_filter_aql_condition_part()
         search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         query_param['query'] = query_param['query'][len(constant.CMD_TITLE):]
         return search_aql, aql_condition_part
-    elif len(query.split(' ')) > 1 and query.split(' ')[0] == constant.CMD_LIST:
+    elif query.is_list_language():
         search_aql = list_language_search_aql()
-        language = query.split(' ')[1]
+        language = query_param['query'].split(' ')[1]
         available_languages = list(get_db().aql.execute('FOR l IN language RETURN l.iso_code'))
         if language in available_languages:
             query_param['lang'] = language
         return search_aql, aql_condition_part
-    elif query.startswith(constant.CMD_LANG):
-        lang_param = extract_lang_param(query)
+    elif query_param['query'].startswith(constant.CMD_LANG):
+        lang_param = extract_lang_param(query_param['query'])
         if len(lang_param) > 1:
             keyword_list, operator = lang_filter_details(lang_param)
             aql_condition_part = lang_filter_aql_condition_part(keyword_list, lang_param[0], operator, query_param)
@@ -325,14 +368,6 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
         return search_aql, aql_condition_part
     else:
         return search_aql, aql_condition_part
-
-
-def starts_with_title_command(query):
-    return query.startswith(constant.CMD_TITLE)
-
-
-def contains_and_operator(query):
-    return constant.OPERATOR_AND in query
 
 
 def and_operator_aql_condition_part(keywords, query_param):
@@ -456,10 +491,6 @@ def chinese_keywords(query):
     return keywords
 
 
-def is_chinese_and_contains_spaces(query_param):
-    return is_chinese(query_param['query']) and ' ' not in query_param['query']
-
-
 def chinese_keywords_aql_condition_part(query_param):
     keywords = chinese_keywords(query_param['query'])
     aql_condition_part = '''
@@ -475,10 +506,6 @@ def chinese_keywords_aql_condition_part(query_param):
     aql_condition_part += get_filter_part_for_aql(query_param['matchpartial'])
     aql_condition_part += get_lang_condition_for_aql(query_param['selected_languages'])
     return aql_condition_part
-
-
-def is_chinese_with_multiple_keywords(query):
-    return is_chinese(query) and ' ' in query
 
 
 def author_filter_aql_condition_part():
@@ -622,10 +649,6 @@ def roman_to_int(roman):
         elif roman[i].upper() in roman_dict:
             result -= roman_dict[roman[i].upper()]
     return result
-
-
-def is_reference(query):
-    return query.startswith(constant.CMD_REFERENCE)
 
 
 def reference_filter_search_aql():
