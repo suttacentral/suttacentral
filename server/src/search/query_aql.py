@@ -299,8 +299,7 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
         search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         return search_aql, aql_condition_part
     elif query.contains_and():
-        keywords = query_param['query'].split(constant.OPERATOR_AND)
-        aql_condition_part = and_operator_aql_condition_part(keywords, query_param)
+        aql_condition_part = and_operator_aql_condition_part(query_param)
         search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         return search_aql, aql_condition_part
     elif query.is_chinese_and_contains_spaces():
@@ -370,7 +369,8 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
         return search_aql, aql_condition_part
 
 
-def and_operator_aql_condition_part(keywords, query_param):
+def and_operator_aql_condition_part(query_param):
+    keywords = query_param['query'].split(constant.OPERATOR_AND)
     contains_special_command = any(cmd in query_param['query'] for cmd in [
         constant.CMD_LIST_AUTHORS, constant.CMD_VOLPAGE, constant.CMD_IN,
         constant.CMD_AUTHOR, constant.CMD_BY, constant.CMD_TITLE,
