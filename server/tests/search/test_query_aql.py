@@ -1356,6 +1356,7 @@ class TestVolpageFilterDetails:
             ('volpage:SN ii 4', 'SN ii 4'),
             ('volpage:sn ii 4', 'sn ii 4'),
             ('volpage:SN ii', 'SN ii'),
+            ('volpage:S.II,236', 'Sn II 236')
         ]
     )
     def test_volpage_filter_details_modifies_query(self, query_param, query_before, query_after):
