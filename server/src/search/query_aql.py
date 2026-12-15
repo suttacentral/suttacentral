@@ -536,7 +536,9 @@ def volpage_filter_details(query_param):
     pattern = r"^([asmdASMD])\s"
     replacement = r"\1n "
     query = re.sub(pattern, replacement, query)
+
     first_part_of_volpage = query.split(' ')[0] if ' ' in query else ''
+
     possible_volpages = []
     if vol_page_number is not None:
         vol_page_no = re.search(r'\d+', query).group()
@@ -551,9 +553,12 @@ def volpage_filter_details(query_param):
     standardized_volpages = standardization_volpage(query)
     if not re.search(r'\d+', standardized_volpages):
         first_part_of_volpage = ''
+
     possible_volpages.append(standardized_volpages)
     possible_volpages = list(set(possible_volpages))
+
     query_param['query'] = query
+
     return first_part_of_volpage, possible_volpages
 
 
