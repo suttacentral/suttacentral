@@ -1377,3 +1377,14 @@ class TestVolpageFilterDetails:
         _, possible_volpages = volpage_filter_details(query_param)
         possible_volpages.sort()
         assert possible_volpages == volpages
+
+    @pytest.mark.parametrize(
+        'query,first_part_of_volpage',
+        [
+            ('volpage:SN ii 4', 'SN'),
+        ]
+    )
+    def test_first_part_of_volpage(self, query_param, query, first_part_of_volpage):
+        query_param['query'] = query
+        actual, _ = volpage_filter_details(query_param)
+        assert actual == first_part_of_volpage
