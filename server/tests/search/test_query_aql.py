@@ -9,7 +9,7 @@ from search.query_aql import construct_search_query_aql, extract_query_condition
     volpage_filter_search_aql, get_filter_part_for_aql, \
     get_limit_part_for_aql, get_lang_condition_for_aql, \
     extract_lang_param, LIST_AUTHORS, general_aql_condition_part, bind_params, sorted_search_aql, \
-    generate_aql_for_simple_query
+    generate_aql_for_simple_query, volpage_filter_details
 
 GENERAL_QUERY_AQL = """\
 FOR d IN instant_search 
@@ -1348,3 +1348,15 @@ class TestGenerateAqlForSimpleQuery:
         query_param['query'] = 'volpage:SN ii 4'
         _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param)
         assert query_param['query'] == 'SN ii 4'
+
+
+class TestVolpageFilterDetails:
+    @pytest.mark.parametrize(
+        'query_before,query_after', [
+            ('volpage:SN ii 4', 'SN ii 4'),
+        ]
+    )
+    def test_volpage_filter_details_modifies_query(self, query_param, query_before, query_after):
+        query_param['query'] = query_before
+        _ = volpage_filter_details(query_param)
+        assert query_param['query'] == query_after
