@@ -8,7 +8,8 @@ from search.query_aql import construct_search_query_aql, extract_query_condition
     extract_rest_keywords, prepare_and_generate_aql_for_volpage_filter, \
     volpage_filter_search_aql, get_filter_part_for_aql, \
     get_limit_part_for_aql, get_lang_condition_for_aql, \
-    extract_lang_param, LIST_AUTHORS, general_aql_condition_part, bind_params, sorted_search_aql
+    extract_lang_param, LIST_AUTHORS, general_aql_condition_part, bind_params, sorted_search_aql, \
+    generate_aql_for_simple_query
 
 GENERAL_QUERY_AQL = """\
 FOR d IN instant_search 
@@ -1302,3 +1303,48 @@ def test_get_limit_part_for_aql():
 )
 def test_lang_condition_for_aql(selected_languages, aql):
     assert get_lang_condition_for_aql(selected_languages) == aql
+
+
+class TestGenerateAqlForSimpleQuery:
+    def test_by_filter_sets_query_in_query_param(self, query_param):
+        query_param['query'] = 'by:sujato ghosts'
+        _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param)
+        assert query_param['query'] == 'sujato ghosts'
+
+    def test_ref_filter_sets_query_in_query_param(self, query_param):
+        query_param['query'] = 'ref:xyz'
+        _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param)
+        assert query_param['query'] == 'xyz'
+
+    def test_in_filter_sets_query_in_query_param(self, query_param):
+        query_param['query'] = 'in:mn ghosts'
+        _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param)
+        assert query_param['query'] == 'mn ghosts'
+
+    def test_list_languages_sets_lang_in_query_param(self, query_param):
+        with current_app().app_context():
+            query_param['query'] = 'list en'
+            _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param)
+            assert query_param['lang'] == 'en'
+
+    def test_list_authors_sets_lang_to_selected_languages_in_query_param(self, query_param):
+        with current_app().app_context():
+            query_param['query'] = 'list authors'
+            _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param)
+            assert query_param['lang'] == ['en']
+
+    def test_list_authors_sets_query_to_empty_in_query_param(self, query_param):
+        with current_app().app_context():
+            query_param['query'] = 'list authors'
+            _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param)
+            assert query_param['query'] == ''
+
+    def test_title_filter_sets_query_in_query_param(self, query_param):
+        query_param['query'] = 'title:ghosts'
+        _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param)
+        assert query_param['query'] == 'ghosts'
+
+    def test_volpage_sets_query_in_query_param(self, query_param):
+        query_param['query'] = 'volpage:SN ii 4'
+        _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param)
+        assert query_param['query'] == 'SN ii 4'
