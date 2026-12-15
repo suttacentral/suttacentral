@@ -1354,6 +1354,7 @@ class TestVolpageFilterDetails:
     @pytest.mark.parametrize(
         'query_before,query_after', [
             ('volpage:SN ii 4', 'SN ii 4'),
+            ('volpage:SN ii', 'SN ii'),
         ]
     )
     def test_volpage_filter_details_modifies_query(self, query_param, query_before, query_after):
