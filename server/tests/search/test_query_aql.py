@@ -9,7 +9,7 @@ from search.query_aql import construct_search_query_aql, extract_query_condition
     volpage_filter_search_aql, get_filter_part_for_aql, \
     get_limit_part_for_aql, get_lang_condition_for_aql, \
     extract_lang_param, LIST_AUTHORS, general_aql_condition_part, bind_params, sorted_search_aql, \
-    generate_aql_for_simple_query
+    generate_aql_for_simple_query, volpage_filter_details
 
 GENERAL_QUERY_AQL = """\
 FOR d IN instant_search 
@@ -1348,3 +1348,44 @@ class TestGenerateAqlForSimpleQuery:
         query_param['query'] = 'volpage:SN ii 4'
         _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param)
         assert query_param['query'] == 'SN ii 4'
+
+
+class TestVolpageFilterDetails:
+    @pytest.mark.parametrize(
+        'query_before,query_after', [
+            ('volpage:SN ii 4', 'SN ii 4'),
+            ('volpage:sn ii 4', 'sn ii 4'),
+            ('volpage:SN ii', 'SN ii'),
+            ('volpage:S.II,236', 'Sn II 236')
+        ]
+    )
+    def test_volpage_filter_details_modifies_query(self, query_param, query_before, query_after):
+        query_param['query'] = query_before
+        _ = volpage_filter_details(query_param)
+        assert query_param['query'] == query_after
+
+    @pytest.mark.parametrize(
+        'query,volpages',
+        [
+            (
+                'volpage:SN ii 4',
+                ['PTS 2.4', 'SN ii 1', 'SN ii 2', 'SN ii 3', 'SN ii 4', 'SN ii 5', 'SN ii 6', 'SN ii 7']
+             )
+        ]
+    )
+    def test_possible_volpages(self, query_param, query, volpages):
+        query_param['query'] = query
+        _, possible_volpages = volpage_filter_details(query_param)
+        possible_volpages.sort()
+        assert possible_volpages == volpages
+
+    @pytest.mark.parametrize(
+        'query,first_part_of_volpage',
+        [
+            ('volpage:SN ii 4', 'SN'),
+        ]
+    )
+    def test_first_part_of_volpage(self, query_param, query, first_part_of_volpage):
+        query_param['query'] = query
+        actual, _ = volpage_filter_details(query_param)
+        assert actual == first_part_of_volpage
