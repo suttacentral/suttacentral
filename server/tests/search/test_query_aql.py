@@ -132,7 +132,7 @@ def query_param() -> dict:
     return {
         'lang': 'en',
         'limit': 10,
-        'matchpartial': False,
+        'matchpartial': 'False',
         'offset': 0,
         'query': 'ghosts',
         'selected_languages': ['en']
