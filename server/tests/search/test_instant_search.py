@@ -4,7 +4,7 @@ from search.instant_search import (
     sanitize_quoted_query,
     normalize_filter_commands
 )
-from search.query_aql import extract_query_conditions, format_volpage, standardization_volpage, roman_to_int, \
+from search.query_aql import extract_query_conditions, roman_to_int, \
     extract_not_param, extract_lang_param
 
 from search.validate_filter import validate_filter_commands
