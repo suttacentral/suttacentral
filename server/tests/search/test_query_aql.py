@@ -9,7 +9,7 @@ from search.query_aql import construct_search_query_aql, extract_query_condition
     volpage_filter_search_aql, get_filter_part_for_aql, \
     get_limit_part_for_aql, get_lang_condition_for_aql, \
     extract_lang_param, LIST_AUTHORS, general_aql_condition_part, bind_params, sorted_search_aql, \
-    generate_aql_for_simple_query, volpage_filter_details
+    generate_aql_for_simple_query, volpage_filter_details, format_volpage, standardization_volpage
 
 GENERAL_QUERY_AQL = """\
 FOR d IN instant_search 
@@ -1337,3 +1337,17 @@ class TestVolpageFilterDetails:
         query_param['query'] = query
         actual, _ = volpage_filter_details(query_param)
         assert actual == first_part_of_volpage
+
+
+def test_format_volpage():
+    assert format_volpage('S.II,236') == 'S II 236'
+    assert format_volpage('A.BC,123') == 'A BC 123'
+    assert format_volpage('X.YZ,789') == 'X YZ 789'
+
+
+def test_standardization_volpage():
+    assert standardization_volpage('Vin IV 4') == 'PTS 4.4'
+    assert standardization_volpage('Vin I 4') == 'PTS 1.4'
+    assert standardization_volpage('pts I 4') == 'PTS 1.4'
+    assert standardization_volpage('D I 4') == 'PTS 1.4'
+    assert standardization_volpage('d i 4') == 'PTS 1.4'

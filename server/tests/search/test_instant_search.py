@@ -15,20 +15,6 @@ from sc_flask.app import app
 client = app.test_client()
 
 
-def test_format_volpage():
-    assert format_volpage('S.II,236') == 'S II 236'
-    assert format_volpage('A.BC,123') == 'A BC 123'
-    assert format_volpage('X.YZ,789') == 'X YZ 789'
-
-
-def test_standardization_volpage():
-    assert standardization_volpage('Vin IV 4') == 'PTS 4.4'
-    assert standardization_volpage('Vin I 4') == 'PTS 1.4'
-    assert standardization_volpage('pts I 4') == 'PTS 1.4'
-    assert standardization_volpage('D I 4') == 'PTS 1.4'
-    assert standardization_volpage('d i 4') == 'PTS 1.4'
-
-
 def test_roman_to_int():
     assert roman_to_int('I') == 1
     assert roman_to_int('II') == 2
