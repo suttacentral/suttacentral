@@ -1300,12 +1300,14 @@ class TestGenerateAqlForSimpleQuery:
     @pytest.mark.parametrize(
         'search_query,bind_query',
         [
-            ('ghosts', 'ghosts')
+            ('ghosts', 'ghosts'),
+            ('by:sujato ghosts', 'sujato ghosts'),
         ]
     )
     def test_bind_param_query(self, query_param, search_query, bind_query):
+        query_param['query'] = search_query
         _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param)
-        assert bind_params(query_param)['query'] == 'ghosts'
+        assert bind_params(query_param)['query'] == bind_query
 
 
 class TestVolpageFilterDetails:
