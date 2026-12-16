@@ -526,9 +526,7 @@ def volpage_filter_details(query_param):
     vol_page_number = re.search(r'\d+', query_param['query'])
     query = query_param['query'][len(constant.CMD_VOLPAGE):].strip()
     query = format_volpage(query)
-    pattern = r"^([asmdASMD])\s"
-    replacement = r"\1n "
-    query = re.sub(pattern, replacement, query)
+    query = re.sub(r"^([asmdASMD])\s", r"\1n ", query)
     query_param['query'] = query
 
     first_part_of_volpage = query.split(' ')[0] if ' ' in query else ''
