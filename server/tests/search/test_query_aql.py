@@ -1297,7 +1297,13 @@ class TestGenerateAqlForSimpleQuery:
         _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param)
         assert query_param['query'] == 'SN ii 4'
 
-    def test_bind_param_query(self, query_param):
+    @pytest.mark.parametrize(
+        'search_query,bind_query',
+        [
+            ('ghosts', 'ghosts')
+        ]
+    )
+    def test_bind_param_query(self, query_param, search_query, bind_query):
         _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param)
         assert bind_params(query_param)['query'] == 'ghosts'
 
