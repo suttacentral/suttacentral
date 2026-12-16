@@ -536,6 +536,7 @@ def volpage_filter_details(query_param):
     pattern = r"^([asmdASMD])\s"
     replacement = r"\1n "
     query = re.sub(pattern, replacement, query)
+    query_param['query'] = query
 
     first_part_of_volpage = query.split(' ')[0] if ' ' in query else ''
 
@@ -557,7 +558,6 @@ def volpage_filter_details(query_param):
     possible_volpages.append(standardized_volpages)
     possible_volpages = list(set(possible_volpages))
 
-    query_param['query'] = query
 
     return first_part_of_volpage, possible_volpages
 
