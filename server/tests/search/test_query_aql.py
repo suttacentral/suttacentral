@@ -1297,6 +1297,10 @@ class TestGenerateAqlForSimpleQuery:
         _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param)
         assert query_param['query'] == 'SN ii 4'
 
+    def test_bind_param_query(self, query_param):
+        _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param)
+        assert bind_params(query_param)['query'] == 'ghosts'
+
 
 class TestVolpageFilterDetails:
     @pytest.mark.parametrize(
