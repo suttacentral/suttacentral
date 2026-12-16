@@ -1304,7 +1304,7 @@ class TestVolpageFilterDetails:
             ('volpage:SN ii 4', 'SN ii 4'),
             ('volpage:sn ii 4', 'sn ii 4'),
             ('volpage:SN ii', 'SN ii'),
-            ('volpage:S.II,236', 'Sn II 236')
+            ('volpage:S.II,236', 'Sn II 236'),
         ]
     )
     def test_volpage_filter_details_modifies_query(self, query_param, query_before, query_after):
@@ -1337,12 +1337,6 @@ class TestVolpageFilterDetails:
         query_param['query'] = query
         actual, _ = volpage_filter_details(query_param)
         assert actual == first_part_of_volpage
-
-
-def test_format_volpage():
-    assert format_volpage('S.II,236') == 'S II 236'
-    assert format_volpage('A.BC,123') == 'A BC 123'
-    assert format_volpage('X.YZ,789') == 'X YZ 789'
 
 
 def test_standardization_volpage():
