@@ -5,7 +5,7 @@ from common.utils import current_app
 from compare import changes, Replaced
 from search import constant
 from search.query_aql import construct_search_query_aql, extract_query_conditions, is_complex_query, \
-    extract_rest_keywords, prepare_and_generate_aql_for_volpage_filter, \
+    extract_rest_keywords, \
     volpage_filter_search_aql, get_filter_part_for_aql, \
     get_limit_part_for_aql, get_lang_condition_for_aql, \
     extract_lang_param, LIST_AUTHORS, general_aql_condition_part, bind_params, sorted_search_aql, \
@@ -1082,58 +1082,6 @@ class TestExtractRestKeywords:
         param = 'ghosts goblins witches'
         extract_rest_keywords(result, param)
         assert result == {'or': ['ghosts goblins witches']}
-
-
-class TestPrepareAndGenerateAqlForVolpageFilter:
-    @pytest.fixture
-    def volpage_query_param(self, query_param) -> dict:
-        query_param['query'] = 'volpage:M II 246'
-        return query_param
-
-    def test_returns_modified_query_param(self, volpage_query_param):
-        new_query_param, _ = prepare_and_generate_aql_for_volpage_filter(
-            search_aql='',
-            query_param=volpage_query_param
-        )
-
-        assert new_query_param['query'] == 'Mn II 246'
-
-    def test_query_param_passed_is_also_changed(self, volpage_query_param):
-        old_query_param = volpage_query_param.copy()
-
-        _, _ = prepare_and_generate_aql_for_volpage_filter(
-            search_aql='',
-            query_param=old_query_param
-        )
-
-        assert old_query_param['query'] == 'Mn II 246'
-
-    def test_search_aql_param_is_unchanged(self, volpage_query_param):
-        search_aql_param = 'abc123'
-
-        _, _ = prepare_and_generate_aql_for_volpage_filter(
-            search_aql=search_aql_param,
-            query_param=volpage_query_param
-        )
-
-        assert search_aql_param == 'abc123'
-
-    def test_returned_aql_has_many_lines(self, volpage_query_param):
-        _, search_aql_returned = prepare_and_generate_aql_for_volpage_filter(
-            search_aql='',
-            query_param=volpage_query_param
-        )
-
-        assert len(search_aql_returned.splitlines()) == 40
-
-    def test_search_aql_unchanged_when_not_a_volpage_query(self, query_param):
-        search_aql_in = 'SOME SEARCH AQL'
-        _, search_aql_out = prepare_and_generate_aql_for_volpage_filter(search_aql_in, query_param)
-        assert search_aql_in == search_aql_out
-
-    def test_search_aql_discarded_when_volpage_query(self, volpage_query_param):
-        _, search_aql = prepare_and_generate_aql_for_volpage_filter('SOME SEARCH AQL', volpage_query_param)
-        assert 'SOME SEARCH AQL' not in search_aql
 
 
 class TestGenerateAqlForVolpageFilter:

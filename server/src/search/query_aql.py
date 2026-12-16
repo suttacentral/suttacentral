@@ -522,13 +522,6 @@ def title_filter_aql_condition_part():
         '''
 
 
-def prepare_and_generate_aql_for_volpage_filter(search_aql, query_param):
-    if query_param['query'].startswith(constant.CMD_VOLPAGE):
-        first_part_of_volpage, possible_volpages = volpage_filter_details(query_param)
-        search_aql = volpage_filter_search_aql(possible_volpages, first_part_of_volpage)
-    return query_param, search_aql
-
-
 def volpage_filter_details(query_param):
     vol_page_number = re.search(r'\d+', query_param['query'])
     query = query_param['query'][len(constant.CMD_VOLPAGE):].strip()
@@ -557,7 +550,6 @@ def volpage_filter_details(query_param):
 
     possible_volpages.append(standardized_volpages)
     possible_volpages = list(set(possible_volpages))
-
 
     return first_part_of_volpage, possible_volpages
 
