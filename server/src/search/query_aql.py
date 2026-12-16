@@ -1,4 +1,5 @@
 import re
+from enum import Enum, auto
 
 from unidecode import unidecode
 from zhconv import convert as zhconv_convert
@@ -93,8 +94,9 @@ def construct_search_query_aql(
         aql_condition_part = complex_aql_condition_part(query_conditions, query_param)
         search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
     else:
-        search_aql, aql_condition_part = generate_aql_for_simple_query(search_aql, aql_condition_part, query_param)
-        bind_param = bind_params(query_param)
+        query = SimpleQuery(query_param['query'])
+        search_aql, aql_condition_part = generate_aql_for_simple_query(search_aql, aql_condition_part, query_param, query)
+        bind_param = simple_query_bind_params(query_param, query)
 
     return aql_condition_part, bind_param, search_aql
 
@@ -248,6 +250,23 @@ def is_chinese_ex(query_conditions):
     return any(is_chinese(keyword) for keyword in keyword_list)
 
 
+class SimpleQueryType(Enum):
+    CONTAINS_ONLY_NOT = auto()
+    CONTAINS_AND = auto()
+    IS_CHINESE_AND_CONTAINS_SPACES = auto()
+    HAS_BY_FILTER = auto()
+    IS_VOLPAGE = auto()
+    IS_REFERENCE = auto()
+    IS_CHINESE_WITH_MULTIPLE_KEYWORDS = auto()
+    HAS_OR_BUT_NOT_LANGUAGE_COMMAND = auto()
+    HAS_IN_FILTER = auto()
+    IS_LIST_AUTHORS = auto()
+    IS_TITLE = auto()
+    IS_LIST_LANGUAGE = auto()
+    IS_LANGUAGE = auto()
+    UNKNOWN = auto()
+
+
 class SimpleQuery:
     def __init__(self, query: str):
         self._query = query
@@ -273,27 +292,107 @@ class SimpleQuery:
     def is_volpage(self) -> bool:
         return self._query.startswith(constant.CMD_VOLPAGE)
 
-    def is_reference(self):
+    def is_reference(self) -> bool:
         return self._query.startswith(constant.CMD_REFERENCE)
 
-    def is_title(self):
+    def is_title(self) -> bool:
         return self._query.startswith(constant.CMD_TITLE)
 
-    def is_language(self):
-        self._query.startswith(constant.CMD_LANG)
+    def is_language(self) -> bool:
+        return self._query.startswith(constant.CMD_LANG)
 
-    def is_list_authors(self):
+    def is_list_authors(self) -> bool:
         return self._query == constant.CMD_LIST_AUTHORS
 
-    def is_list_language(self):
+    def is_list_language(self) -> bool:
         return len(self._query.split(' ')) > 1 and self._query.split(' ')[0] == constant.CMD_LIST
 
-    def has_or_but_not_language_command(self):
+    def has_or_but_not_language_command(self) -> bool:
         return constant.OPERATOR_OR in self._query and not self._query.startswith(constant.CMD_LANG)
 
+    def volpage_number(self) -> re.Match[str] | None:
+        return re.search(r'\d+', self._query)
 
-def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
-    query = SimpleQuery(query_param['query'])
+    def query_type(self) -> SimpleQueryType:
+        if self.contains_only_not():
+            return SimpleQueryType.CONTAINS_ONLY_NOT
+        elif self.contains_and():
+            return SimpleQueryType.CONTAINS_AND
+        elif self.is_chinese_and_contains_spaces():
+            return SimpleQueryType.IS_CHINESE_AND_CONTAINS_SPACES
+        elif self.has_by_filter():
+            return SimpleQueryType.HAS_BY_FILTER
+        elif self.is_volpage():
+            return SimpleQueryType.IS_VOLPAGE
+        elif self.is_reference():
+            return SimpleQueryType.IS_REFERENCE
+        elif self.is_chinese_with_multiple_keywords():
+            return SimpleQueryType.IS_CHINESE_WITH_MULTIPLE_KEYWORDS
+        elif self.has_or_but_not_language_command():
+            return SimpleQueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND
+        elif self.has_in_filter():
+            return SimpleQueryType.HAS_IN_FILTER
+        elif self.is_list_authors():
+            return SimpleQueryType.IS_LIST_AUTHORS
+        elif self.is_title():
+            return SimpleQueryType.IS_TITLE
+        elif self.is_list_language():
+            return SimpleQueryType.IS_LIST_LANGUAGE
+        elif self.is_language():
+            return SimpleQueryType.IS_LANGUAGE
+        else:
+            return SimpleQueryType.UNKNOWN
+
+    @property
+    def query_string(self) -> str:
+        return self._query
+
+
+def simple_query_bind_params(query_param: dict, query: SimpleQuery):
+    return {
+        'query': simple_query_bind_param_query(query),
+        'lang': simple_query_bind_param_lang(query, query_param)
+    }
+
+
+def simple_query_bind_param_query(query) -> str:
+    match query.query_type():
+        case SimpleQueryType.HAS_BY_FILTER:
+            return query.query_string[len(constant.CMD_BY):]
+        case SimpleQueryType.IS_REFERENCE:
+            return query.query_string[len(constant.CMD_REFERENCE):].strip()
+        case SimpleQueryType.HAS_IN_FILTER:
+            return query.query_string[len(constant.CMD_IN):].lower()
+        case SimpleQueryType.IS_TITLE:
+            return query.query_string[len(constant.CMD_TITLE):]
+        case SimpleQueryType.IS_LIST_AUTHORS:
+            return ''
+        case SimpleQueryType.IS_VOLPAGE:
+            return volpage_reference(query.query_string)
+        case _:
+            return query.query_string
+
+
+def volpage_reference(query_string: str) -> str:
+    reference = query_string[len(constant.CMD_VOLPAGE):].strip()
+    reference = re.sub(r'[^a-zA-Z0-9]', ' ', reference)
+    reference = re.sub(r"^([asmdASMD])\s", r"\1n ", reference)
+    return reference
+
+
+def simple_query_bind_param_lang(query, query_param):
+    bind_lang = query_param['lang']
+    if query.is_list_authors():
+        bind_lang = query_param['selected_languages']
+    elif query.is_list_language():
+        language = query_param['query'].split(' ')[1]
+        available_languages = list(get_db().aql.execute('FOR l IN language RETURN l.iso_code'))
+        if language in available_languages:
+            bind_lang = language
+    return bind_lang
+
+
+def generate_aql_for_simple_query(search_aql: str, aql_condition_part: str, query_param: dict, query: SimpleQuery):
     if query.contains_only_not():
         aql_condition_part = not_operator_aql_condition_part(query_param['query'], query_param)
         search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
@@ -310,16 +409,13 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
         # All author queries are complex, so we never get to here.
         aql_condition_part = author_filter_aql_condition_part()
         search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        query_param['query'] = query_param['query'][len(constant.CMD_BY):]
         return search_aql, aql_condition_part
     elif query.is_volpage():
-        first_part_of_volpage, possible_volpages = volpage_filter_details(query_param)
+        first_part_of_volpage, possible_volpages = volpage_filter_details(query)
         search_aql = volpage_filter_search_aql(possible_volpages, first_part_of_volpage)
         return search_aql, aql_condition_part
     elif query.is_reference():
-        query = query_param['query'][len(constant.CMD_REFERENCE):].strip()
         search_aql = reference_filter_search_aql()
-        query_param['query'] = query
         return search_aql, aql_condition_part
     elif query.is_chinese_with_multiple_keywords():
         if not query.contains_and():
@@ -328,7 +424,7 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         else:
             keywords = query_param['query'].split(constant.OPERATOR_AND)
-            aql_condition_part = and_operator_aql_condition_part(keywords, query_param)
+            aql_condition_part = and_operator_aql_condition_part(keywords)
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         return search_aql, aql_condition_part
     elif query.has_or_but_not_language_command():
@@ -337,28 +433,20 @@ def generate_aql_for_simple_query(search_aql, aql_condition_part, query_param):
         search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         return search_aql, aql_condition_part
     elif query.has_in_filter():
-        query_param['query'] = query_param['query'][len(constant.CMD_IN):].lower()
         aql_condition_part = collection_filter_aql_condition_part()
         search_aql = language_search_aql(aql_condition_part, query_param)
         return search_aql, aql_condition_part
     elif query.is_list_authors():
         search_aql = LIST_AUTHORS
-        query_param['query'] = ''
-        query_param['lang'] = query_param['selected_languages']
         return search_aql, aql_condition_part
     elif query.is_title():
         aql_condition_part = title_filter_aql_condition_part()
         search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        query_param['query'] = query_param['query'][len(constant.CMD_TITLE):]
         return search_aql, aql_condition_part
     elif query.is_list_language():
         search_aql = list_language_search_aql()
-        language = query_param['query'].split(' ')[1]
-        available_languages = list(get_db().aql.execute('FOR l IN language RETURN l.iso_code'))
-        if language in available_languages:
-            query_param['lang'] = language
         return search_aql, aql_condition_part
-    elif query_param['query'].startswith(constant.CMD_LANG):
+    elif query.is_language():
         lang_param = extract_lang_param(query_param['query'])
         if len(lang_param) > 1:
             keyword_list, operator = lang_filter_details(lang_param)
@@ -522,42 +610,28 @@ def title_filter_aql_condition_part():
         '''
 
 
-def prepare_and_generate_aql_for_volpage_filter(search_aql, query_param):
-    if query_param['query'].startswith(constant.CMD_VOLPAGE):
-        first_part_of_volpage, possible_volpages = volpage_filter_details(query_param)
-        search_aql = volpage_filter_search_aql(possible_volpages, first_part_of_volpage)
-    return query_param, search_aql
-
-
-def volpage_filter_details(query_param):
-    vol_page_number = re.search(r'\d+', query_param['query'])
-    query = query_param['query'][len(constant.CMD_VOLPAGE):].strip()
-    query = format_volpage(query)
-    pattern = r"^([asmdASMD])\s"
-    replacement = r"\1n "
-    query = re.sub(pattern, replacement, query)
-
-    first_part_of_volpage = query.split(' ')[0] if ' ' in query else ''
+def volpage_filter_details(query: SimpleQuery):
+    vol_page_number = query.volpage_number()
+    reference = volpage_reference(query.query_string)
+    first_part_of_volpage = reference.split(' ')[0] if ' ' in reference else ''
 
     possible_volpages = []
     if vol_page_number is not None:
-        vol_page_no = re.search(r'\d+', query).group()
+        vol_page_no = re.search(r'\d+', reference).group()
         possible_volpages.extend(
-            query.split(vol_page_no)[0] + str(i)
+            reference.split(vol_page_no)[0] + str(i)
             for i in range(int(vol_page_no) - 5, int(vol_page_no) + 4)
             if i > 0
         )
     else:
         possible_volpages.append(query)
 
-    standardized_volpages = standardization_volpage(query)
+    standardized_volpages = standardization_volpage(reference)
     if not re.search(r'\d+', standardized_volpages):
         first_part_of_volpage = ''
 
     possible_volpages.append(standardized_volpages)
     possible_volpages = list(set(possible_volpages))
-
-    query_param['query'] = query
 
     return first_part_of_volpage, possible_volpages
 
@@ -617,10 +691,6 @@ def volpage_filter_search_aql(possible_volpages, first_part_of_volpage):
     '''
 
     return aql
-
-
-def format_volpage(volpage):
-    return re.sub(r'[^a-zA-Z0-9]', ' ', volpage)
 
 
 def standardization_volpage(volpage):
