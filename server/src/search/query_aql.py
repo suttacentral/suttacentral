@@ -393,68 +393,69 @@ def simple_query_bind_param_lang(query, query_param):
 
 
 def generate_aql_for_simple_query(search_aql: str, aql_condition_part: str, query_param: dict, query: SimpleQuery):
-    if query.contains_only_not():
-        aql_condition_part = not_operator_aql_condition_part(query_param['query'], query_param)
-        search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        return search_aql, aql_condition_part
-    elif query.contains_and():
-        aql_condition_part = and_operator_aql_condition_part(query_param)
-        search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        return search_aql, aql_condition_part
-    elif query.is_chinese_and_contains_spaces():
-        aql_condition_part = chinese_keywords_aql_condition_part(query_param)
-        search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        return search_aql, aql_condition_part
-    elif query.has_by_filter():
-        # All author queries are complex, so we never get to here.
-        aql_condition_part = author_filter_aql_condition_part()
-        search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        return search_aql, aql_condition_part
-    elif query.is_volpage():
-        first_part_of_volpage, possible_volpages = volpage_filter_details(query)
-        search_aql = volpage_filter_search_aql(possible_volpages, first_part_of_volpage)
-        return search_aql, aql_condition_part
-    elif query.is_reference():
-        search_aql = reference_filter_search_aql()
-        return search_aql, aql_condition_part
-    elif query.is_chinese_with_multiple_keywords():
-        if not query.contains_and():
-            keywords = query_param['query'].split(' ')
+    match query.query_type():
+        case SimpleQueryType.CONTAINS_ONLY_NOT:
+            aql_condition_part = not_operator_aql_condition_part(query_param['query'], query_param)
+            search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
+            return search_aql, aql_condition_part
+        case SimpleQueryType.CONTAINS_AND:
+            aql_condition_part = and_operator_aql_condition_part(query_param)
+            search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
+            return search_aql, aql_condition_part
+        case SimpleQueryType.IS_CHINESE_AND_CONTAINS_SPACES:
+            aql_condition_part = chinese_keywords_aql_condition_part(query_param)
+            search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
+            return search_aql, aql_condition_part
+        case SimpleQueryType.HAS_BY_FILTER:
+            # All author queries are complex, so we never get to here.
+            aql_condition_part = author_filter_aql_condition_part()
+            search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
+            return search_aql, aql_condition_part
+        case SimpleQueryType.IS_VOLPAGE:
+            first_part_of_volpage, possible_volpages = volpage_filter_details(query)
+            search_aql = volpage_filter_search_aql(possible_volpages, first_part_of_volpage)
+            return search_aql, aql_condition_part
+        case SimpleQueryType.IS_REFERENCE:
+            search_aql = reference_filter_search_aql()
+            return search_aql, aql_condition_part
+        case SimpleQueryType.IS_CHINESE_WITH_MULTIPLE_KEYWORDS:
+            if not query.contains_and():
+                keywords = query_param['query'].split(' ')
+                aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
+                search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
+            else:
+                keywords = query_param['query'].split(constant.OPERATOR_AND)
+                aql_condition_part = and_operator_aql_condition_part(keywords)
+                search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
+            return search_aql, aql_condition_part
+        case SimpleQueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND:
+            keywords = query_param['query'].split(constant.OPERATOR_OR)
             aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        else:
-            keywords = query_param['query'].split(constant.OPERATOR_AND)
-            aql_condition_part = and_operator_aql_condition_part(keywords)
+            return search_aql, aql_condition_part
+        case SimpleQueryType.HAS_IN_FILTER:
+            aql_condition_part = collection_filter_aql_condition_part()
+            search_aql = language_search_aql(aql_condition_part, query_param)
+            return search_aql, aql_condition_part
+        case SimpleQueryType.IS_LIST_AUTHORS:
+            search_aql = LIST_AUTHORS
+            return search_aql, aql_condition_part
+        case SimpleQueryType.IS_TITLE:
+            aql_condition_part = title_filter_aql_condition_part()
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        return search_aql, aql_condition_part
-    elif query.has_or_but_not_language_command():
-        keywords = query_param['query'].split(constant.OPERATOR_OR)
-        aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
-        search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        return search_aql, aql_condition_part
-    elif query.has_in_filter():
-        aql_condition_part = collection_filter_aql_condition_part()
-        search_aql = language_search_aql(aql_condition_part, query_param)
-        return search_aql, aql_condition_part
-    elif query.is_list_authors():
-        search_aql = LIST_AUTHORS
-        return search_aql, aql_condition_part
-    elif query.is_title():
-        aql_condition_part = title_filter_aql_condition_part()
-        search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        return search_aql, aql_condition_part
-    elif query.is_list_language():
-        search_aql = list_language_search_aql()
-        return search_aql, aql_condition_part
-    elif query.is_language():
-        lang_param = extract_lang_param(query_param['query'])
-        if len(lang_param) > 1:
-            keyword_list, operator = lang_filter_details(lang_param)
-            aql_condition_part = lang_filter_aql_condition_part(keyword_list, lang_param[0], operator, query_param)
-            search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        return search_aql, aql_condition_part
-    else:
-        return search_aql, aql_condition_part
+            return search_aql, aql_condition_part
+        case SimpleQueryType.IS_LIST_LANGUAGE:
+            search_aql = list_language_search_aql()
+            return search_aql, aql_condition_part
+        case SimpleQueryType.IS_LANGUAGE:
+            lang_param = extract_lang_param(query_param['query'])
+            if len(lang_param) > 1:
+                keyword_list, operator = lang_filter_details(lang_param)
+                aql_condition_part = lang_filter_aql_condition_part(keyword_list, lang_param[0], operator, query_param)
+                search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
+            return search_aql, aql_condition_part
+        case SimpleQueryType.UNKNOWN:
+            return search_aql, aql_condition_part
 
 
 def and_operator_aql_condition_part(query_param):
