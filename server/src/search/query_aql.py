@@ -423,11 +423,12 @@ def generate_aql_for_simple_query(search_aql: str, aql_condition_part: str, quer
                 keywords = query_param['query'].split(constant.OPERATOR_AND)
                 aql_condition_part = and_operator_aql_condition_part(keywords)
                 search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
+                return search_aql, aql_condition_part
             else:
                 keywords = query_param['query'].split(' ')
                 aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
                 search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-            return search_aql, aql_condition_part
+                return search_aql, aql_condition_part
         case SimpleQueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND:
             keywords = query_param['query'].split(constant.OPERATOR_OR)
             aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
