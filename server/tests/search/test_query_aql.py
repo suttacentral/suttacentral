@@ -1296,6 +1296,8 @@ class TestSimpleQuery:
             ('in:mn ghosts', SimpleQueryType.HAS_IN_FILTER),
             ('title:ghosts', SimpleQueryType.IS_TITLE),
             ('volpage:SN ii 4', SimpleQueryType.IS_VOLPAGE),
+            ('list authors', SimpleQueryType.IS_LIST_AUTHORS),
+            ('list de', SimpleQueryType.IS_LIST_LANGUAGE),
         ]
     )
     def test_query_type(self, query_str, query_type):
