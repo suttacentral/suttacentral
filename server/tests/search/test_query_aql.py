@@ -10,7 +10,7 @@ from search.query_aql import construct_search_query_aql, extract_query_condition
     get_limit_part_for_aql, get_lang_condition_for_aql, \
     extract_lang_param, LIST_AUTHORS, general_aql_condition_part, bind_params, sorted_search_aql, \
     generate_aql_for_simple_query, volpage_filter_details, standardization_volpage, roman_to_int, \
-    SimpleQuery, simple_query_bind_params
+    SimpleQuery, simple_query_bind_params, SimpleQueryType
 
 GENERAL_QUERY_AQL = """\
 FOR d IN instant_search 
@@ -1279,6 +1279,21 @@ def test_get_limit_part_for_aql():
 )
 def test_lang_condition_for_aql(selected_languages, aql):
     assert get_lang_condition_for_aql(selected_languages) == aql
+
+
+class TestSimpleQuery:
+    @pytest.mark.parametrize(
+        'query_str,query_type',
+        [
+            ('ghosts NOT ghouls', SimpleQueryType.CONTAINS_ONLY_NOT),
+            ('ghosts AND ghouls', SimpleQueryType.CONTAINS_AND),
+            ('四念处', SimpleQueryType.IS_CHINESE_WITHOUT_SPACES),
+            #('四念处 四圣谛', SimpleQueryType.IS_CHINESE_WITHOUT_SPACES),
+        ]
+    )
+    def test_query_type(self, query_str, query_type):
+        simple_query = SimpleQuery(query_str)
+        assert simple_query.query_type() == query_type
 
 
 class TestGenerateAqlForSimpleQuery:
