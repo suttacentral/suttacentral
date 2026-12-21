@@ -1287,6 +1287,9 @@ class TestSimpleQuery:
         [
             ('ghosts NOT ghouls', SimpleQueryType.CONTAINS_ONLY_NOT),
             ('ghosts AND ghouls', SimpleQueryType.CONTAINS_AND),
+            ('ghosts OR ghouls', SimpleQueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND),
+            ('lang:en ghosts', SimpleQueryType.IS_LANGUAGE),
+            ('lang:en ghosts OR ghouls', SimpleQueryType.IS_LANGUAGE),
             ('四念处', SimpleQueryType.IS_CHINESE_WITHOUT_SPACES),
             ('四念处 四圣谛', SimpleQueryType.IS_CHINESE_WITH_MULTIPLE_KEYWORDS),
             ('by:sujato ghosts', SimpleQueryType.HAS_BY_FILTER),
