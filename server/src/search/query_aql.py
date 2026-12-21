@@ -257,7 +257,8 @@ class SimpleQueryType(Enum):
     HAS_BY_FILTER = auto()
     IS_VOLPAGE = auto()
     IS_REFERENCE = auto()
-    IS_CHINESE_WITH_MULTIPLE_KEYWORDS = auto()
+    IS_CHINESE_WITH_SPACES_WITH_AND = auto()
+    IS_CHINESE_WITH_SPACES_WITHOUT_AND = auto()
     HAS_OR_BUT_NOT_LANGUAGE_COMMAND = auto()
     HAS_IN_FILTER = auto()
     IS_LIST_AUTHORS = auto()
@@ -280,8 +281,14 @@ class SimpleQuery:
     def is_chinese_without_spaces(self) -> bool:
         return is_chinese(self._query) and ' ' not in self._query
 
-    def is_chinese_with_multiple_keywords(self):
+    def is_chinese_with_spaces(self) -> bool:
         return is_chinese(self._query) and ' ' in self._query
+
+    def is_chinese_with_spaces_with_and(self) -> bool:
+        return is_chinese(self._query) and ' ' in self._query and constant.OPERATOR_AND in self._query
+
+    def is_chinese_with_spaces_without_and(self) -> bool:
+        return is_chinese(self._query) and ' ' in self._query and constant.OPERATOR_AND not in self._query
 
     def has_by_filter(self) -> bool:
         return self._query.startswith(constant.CMD_BY)
@@ -316,6 +323,8 @@ class SimpleQuery:
     def query_type(self) -> SimpleQueryType:
         if self.contains_only_not():
             return SimpleQueryType.CONTAINS_ONLY_NOT
+        # FIXME: I've retained existing behavior by returning
+        #        CONTAINS_AND instead of IS_CHINESE_WITH_SPACES_WITH_AND
         elif self.contains_and():
             return SimpleQueryType.CONTAINS_AND
         elif self.is_chinese_without_spaces():
@@ -326,8 +335,10 @@ class SimpleQuery:
             return SimpleQueryType.IS_VOLPAGE
         elif self.is_reference():
             return SimpleQueryType.IS_REFERENCE
-        elif self.is_chinese_with_multiple_keywords():
-            return SimpleQueryType.IS_CHINESE_WITH_MULTIPLE_KEYWORDS
+        elif self.is_chinese_with_spaces_without_and():
+            return SimpleQueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND
+        elif self.is_chinese_with_spaces_with_and():
+            return SimpleQueryType.IS_CHINESE_WITH_SPACES_WITH_AND
         elif self.has_or_but_not_language_command():
             return SimpleQueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND
         elif self.has_in_filter():
@@ -418,17 +429,17 @@ def generate_aql_for_simple_query(search_aql: str, aql_condition_part: str, quer
         case SimpleQueryType.IS_REFERENCE:
             search_aql = reference_filter_search_aql()
             return search_aql, aql_condition_part
-        case SimpleQueryType.IS_CHINESE_WITH_MULTIPLE_KEYWORDS:
-            if query.contains_and():
-                keywords = query_param['query'].split(constant.OPERATOR_AND)
-                aql_condition_part = and_operator_aql_condition_part(keywords)
-                search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-                return search_aql, aql_condition_part
-            else:
-                keywords = query_param['query'].split(' ')
-                aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
-                search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-                return search_aql, aql_condition_part
+        case SimpleQueryType.IS_CHINESE_WITH_SPACES_WITH_AND:
+            # We've already returned CONTAINS_AND, so we don't get to here.
+            keywords = query_param['query'].split(constant.OPERATOR_AND)
+            aql_condition_part = and_operator_aql_condition_part(keywords)
+            search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
+            return search_aql, aql_condition_part
+        case SimpleQueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND:
+            keywords = query_param['query'].split(' ')
+            aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
+            search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
+            return search_aql, aql_condition_part
         case SimpleQueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND:
             keywords = query_param['query'].split(constant.OPERATOR_OR)
             aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)

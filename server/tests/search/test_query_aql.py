@@ -1291,7 +1291,9 @@ class TestSimpleQuery:
             ('lang:en ghosts', SimpleQueryType.IS_LANGUAGE),
             ('lang:en ghosts OR ghouls', SimpleQueryType.IS_LANGUAGE),
             ('四念处', SimpleQueryType.IS_CHINESE_WITHOUT_SPACES),
-            ('四念处 四圣谛', SimpleQueryType.IS_CHINESE_WITH_MULTIPLE_KEYWORDS),
+            ('四念处 四圣谛', SimpleQueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND),
+            # FIXME: Should be IS_CHINESE_WITH_SPACES_WITH_AND
+            ('四念处 AND 四圣谛', SimpleQueryType.CONTAINS_AND),
             ('by:sujato ghosts', SimpleQueryType.HAS_BY_FILTER),
             ('in:mn ghosts', SimpleQueryType.HAS_IN_FILTER),
             ('title:ghosts', SimpleQueryType.IS_TITLE),
@@ -1303,6 +1305,18 @@ class TestSimpleQuery:
     def test_query_type(self, query_str, query_type):
         simple_query = SimpleQuery(query_str)
         assert simple_query.query_type() == query_type
+
+    def test_is_chinese_with_spaces_without_and(self):
+        simple_query = SimpleQuery('四念处 四圣谛')
+        assert simple_query.is_chinese_with_spaces_without_and()
+        simple_query = SimpleQuery('四念处 AND 四圣谛')
+        assert not simple_query.is_chinese_with_spaces_without_and()
+
+    def test_is_chinese_with_spaces_with_and(self):
+        simple_query = SimpleQuery('四念处 四圣谛')
+        assert not simple_query.is_chinese_with_spaces_with_and()
+        simple_query = SimpleQuery('四念处 AND 四圣谛')
+        assert simple_query.is_chinese_with_spaces_with_and()
 
 
 class TestGenerateAqlForSimpleQuery:
