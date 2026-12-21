@@ -1293,6 +1293,8 @@ class TestSimpleQuery:
             ('四念处', SimpleQueryType.IS_CHINESE_WITHOUT_SPACES),
             ('四念处 四圣谛', SimpleQueryType.IS_CHINESE_WITH_MULTIPLE_KEYWORDS),
             ('by:sujato ghosts', SimpleQueryType.HAS_BY_FILTER),
+            ('in:mn ghosts', SimpleQueryType.HAS_IN_FILTER),
+            ('title:ghosts', SimpleQueryType.IS_TITLE),
             ('volpage:SN ii 4', SimpleQueryType.IS_VOLPAGE),
         ]
     )
