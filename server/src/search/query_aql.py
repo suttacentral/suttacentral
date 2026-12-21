@@ -253,7 +253,7 @@ def is_chinese_ex(query_conditions):
 class SimpleQueryType(Enum):
     CONTAINS_ONLY_NOT = auto()
     CONTAINS_AND = auto()
-    IS_CHINESE_AND_CONTAINS_SPACES = auto()
+    IS_CHINESE_WITHOUT_SPACES = auto()
     HAS_BY_FILTER = auto()
     IS_VOLPAGE = auto()
     IS_REFERENCE = auto()
@@ -277,7 +277,7 @@ class SimpleQuery:
     def contains_and(self) -> bool:
         return constant.OPERATOR_AND in self._query
 
-    def is_chinese_and_contains_spaces(self) -> bool:
+    def is_chinese_without_spaces(self) -> bool:
         return is_chinese(self._query) and ' ' not in self._query
 
     def is_chinese_with_multiple_keywords(self):
@@ -318,8 +318,8 @@ class SimpleQuery:
             return SimpleQueryType.CONTAINS_ONLY_NOT
         elif self.contains_and():
             return SimpleQueryType.CONTAINS_AND
-        elif self.is_chinese_and_contains_spaces():
-            return SimpleQueryType.IS_CHINESE_AND_CONTAINS_SPACES
+        elif self.is_chinese_without_spaces():
+            return SimpleQueryType.IS_CHINESE_WITHOUT_SPACES
         elif self.has_by_filter():
             return SimpleQueryType.HAS_BY_FILTER
         elif self.is_volpage():
@@ -402,7 +402,7 @@ def generate_aql_for_simple_query(search_aql: str, aql_condition_part: str, quer
             aql_condition_part = and_operator_aql_condition_part(query_param)
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
             return search_aql, aql_condition_part
-        case SimpleQueryType.IS_CHINESE_AND_CONTAINS_SPACES:
+        case SimpleQueryType.IS_CHINESE_WITHOUT_SPACES:
             aql_condition_part = chinese_keywords_aql_condition_part(query_param)
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
             return search_aql, aql_condition_part
