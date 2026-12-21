@@ -1290,6 +1290,7 @@ class TestSimpleQuery:
             ('四念处', SimpleQueryType.IS_CHINESE_WITHOUT_SPACES),
             ('四念处 四圣谛', SimpleQueryType.IS_CHINESE_WITH_MULTIPLE_KEYWORDS),
             ('by:sujato ghosts', SimpleQueryType.HAS_BY_FILTER),
+            ('volpage:SN ii 4', SimpleQueryType.IS_VOLPAGE),
         ]
     )
     def test_query_type(self, query_str, query_type):
