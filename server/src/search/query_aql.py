@@ -474,6 +474,7 @@ def and_operator_aql_condition_part(query_param):
     keywords = query_param['query'].split(constant.OPERATOR_AND)
     contains_special_command = any(cmd in query_param['query'] for cmd in [
         constant.CMD_LIST_AUTHORS, constant.CMD_VOLPAGE, constant.CMD_IN,
+        # FIXME: CMD_AUTHOR does not exist so the request crashes here.
         constant.CMD_AUTHOR, constant.CMD_BY, constant.CMD_TITLE,
         constant.CMD_LANG, constant.CMD_REFERENCE, constant.CMD_LIST
     ])
