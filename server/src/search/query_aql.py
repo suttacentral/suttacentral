@@ -320,6 +320,9 @@ class SimpleQuery:
     def volpage_number(self) -> re.Match[str] | None:
         return re.search(r'\d+', self._query)
 
+    def lang_param(self) -> list[str]:
+        return extract_lang_param(self._query)
+
     def query_type(self) -> SimpleQueryType:
         if self.contains_only_not():
             return SimpleQueryType.CONTAINS_ONLY_NOT
@@ -460,7 +463,7 @@ def generate_aql_for_simple_query(search_aql: str, aql_condition_part: str, quer
             search_aql = list_language_search_aql()
             return search_aql, aql_condition_part
         case SimpleQueryType.IS_LANGUAGE:
-            lang_param = extract_lang_param(query_param['query'])
+            lang_param = query.lang_param()
             if len(lang_param) > 1:
                 keyword_list, operator = lang_filter_details(lang_param)
                 aql_condition_part = lang_filter_aql_condition_part(keyword_list, lang_param[0], operator, query_param)
