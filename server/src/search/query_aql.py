@@ -275,6 +275,9 @@ class SimpleQueryType(Enum):
 class SimpleQuery:
     def __init__(self, query: str, languages: list[str] | None = None):
         self._query = query
+        self._languages = []
+        if languages is not None:
+            self._languages = languages
 
     def contains_only_not(self) -> bool:
         return constant.OPERATOR_NOT in self._query and 'AND' not in self._query and 'OR' not in self._query
@@ -326,6 +329,9 @@ class SimpleQuery:
 
     def lang_param(self) -> list[str]:
         return extract_lang_param(self._query)
+
+    def has_lang_param(self) -> bool:
+        return len(self.lang_param()) > 1
 
     def query_type(self) -> SimpleQueryType:
         if self.contains_only_not():

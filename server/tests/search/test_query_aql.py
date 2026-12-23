@@ -1299,7 +1299,11 @@ class TestSimpleQuery:
             ('title:ghosts', SimpleQueryType.IS_TITLE),
             ('volpage:SN ii 4', SimpleQueryType.IS_VOLPAGE),
             ('list authors', SimpleQueryType.IS_LIST_AUTHORS),
+            ('list en', SimpleQueryType.IS_LIST_LANGUAGE),
             ('list de', SimpleQueryType.IS_LIST_LANGUAGE),
+            ('lang:en', SimpleQueryType.IS_LANGUAGE),
+            ('lang:', SimpleQueryType.IS_LANGUAGE),
+            ('lang:en lang:de', SimpleQueryType.IS_LANGUAGE),
         ]
     )
     def test_query_type(self, query_str, query_type):
@@ -1317,6 +1321,18 @@ class TestSimpleQuery:
         assert not simple_query.is_chinese_with_spaces_with_and()
         simple_query = SimpleQuery('四念处 AND 四圣谛')
         assert simple_query.is_chinese_with_spaces_with_and()
+
+    @pytest.mark.parametrize(
+        'query,has_param',
+        [
+            ('lang:', False),
+            ('lang:en', False),
+            ('lang:en ghosts', True),
+        ]
+    )
+    def test_has_lang_param(self, query, has_param):
+        simple_query = SimpleQuery(query)
+        assert simple_query.has_lang_param() == has_param
 
 
 class TestGenerateAqlForSimpleQuery:
