@@ -1301,8 +1301,8 @@ class TestSimpleQuery:
             ('list authors', SimpleQueryType.IS_LIST_AUTHORS),
             ('list en', SimpleQueryType.IS_LIST_LANGUAGE),
             ('list de', SimpleQueryType.IS_LIST_LANGUAGE),
-            ('lang:', SimpleQueryType.IS_LANGUAGE),
-            ('lang:en', SimpleQueryType.IS_LANGUAGE),
+            ('lang:', SimpleQueryType.UNKNOWN),
+            ('lang:en', SimpleQueryType.UNKNOWN),
             ('lang:en ghosts', SimpleQueryType.IS_LANGUAGE),
         ]
     )

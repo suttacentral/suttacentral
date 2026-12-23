@@ -313,7 +313,7 @@ class SimpleQuery:
         return self._query.startswith(constant.CMD_TITLE)
 
     def is_language(self) -> bool:
-        return self._query.startswith(constant.CMD_LANG)
+        return self._query.startswith(constant.CMD_LANG) and self.has_lang_param()
 
     def is_list_authors(self) -> bool:
         return self._query == constant.CMD_LIST_AUTHORS
@@ -474,10 +474,9 @@ def generate_aql_for_simple_query(search_aql: str, aql_condition_part: str, quer
             return search_aql, aql_condition_part
         case SimpleQueryType.IS_LANGUAGE:
             lang_param = query.lang_param()
-            if len(lang_param) > 1:
-                keyword_list, operator = lang_filter_details(lang_param)
-                aql_condition_part = lang_filter_aql_condition_part(keyword_list, lang_param[0], operator, query_param)
-                search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
+            keyword_list, operator = lang_filter_details(lang_param)
+            aql_condition_part = lang_filter_aql_condition_part(keyword_list, lang_param[0], operator, query_param)
+            search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
             return search_aql, aql_condition_part
         case SimpleQueryType.UNKNOWN:
             return search_aql, aql_condition_part
