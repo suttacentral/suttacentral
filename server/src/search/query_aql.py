@@ -59,6 +59,7 @@ def language_iso_codes():
 
 
 class QueryType(Enum):
+    GENERAL = auto()
     IS_COMPLEX = auto()
     CONTAINS_ONLY_NOT = auto()
     CONTAINS_AND = auto()
@@ -74,7 +75,6 @@ class QueryType(Enum):
     IS_TITLE = auto()
     IS_LIST_LANGUAGE = auto()
     IS_LANGUAGE = auto()
-    UNKNOWN = auto()
 
 
 class Query:
@@ -176,7 +176,7 @@ class Query:
         elif self.is_language():
             return QueryType.IS_LANGUAGE
         else:
-            return QueryType.UNKNOWN
+            return QueryType.GENERAL
 
     @property
     def query_string(self) -> str:
@@ -457,7 +457,7 @@ def simple_query_search_aql(search_aql: str, aql_condition_part: str, query_para
             return list_language_search_aql()
         case QueryType.IS_LANGUAGE:
             return unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        case QueryType.UNKNOWN:
+        case QueryType.GENERAL:
             return search_aql
 
 

@@ -1303,8 +1303,8 @@ class TestQuery:
             ('list authors', QueryType.IS_LIST_AUTHORS),
             ('list en', QueryType.IS_LIST_LANGUAGE),
             ('list de', QueryType.IS_LIST_LANGUAGE),
-            ('lang:', QueryType.UNKNOWN),
-            ('lang:en', QueryType.UNKNOWN),
+            ('lang:', QueryType.GENERAL),
+            ('lang:en', QueryType.GENERAL),
             ('lang:en ghosts', QueryType.IS_LANGUAGE),
         ]
     )
