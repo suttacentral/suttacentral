@@ -92,9 +92,9 @@ def construct_search_query_aql(
     search_aql = sorted_search_aql(aql_condition_part, limit, offset)
 
     query_conditions = extract_query_conditions(query)
-    bind_param = bind_params(query_param)
 
     if is_complex_query(query_conditions):
+        bind_param = complex_query_bind_params(query_param)
         aql_condition_part = complex_aql_condition_part(query_conditions, query_param)
         search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
     else:
@@ -174,7 +174,7 @@ def is_complex_query(query_conditions):
         and ('or' in query_conditions or 'and' in query_conditions)
 
 
-def bind_params(query_param):
+def complex_query_bind_params(query_param):
     return {
         'query': query_param['query'],
         'lang': query_param['lang']

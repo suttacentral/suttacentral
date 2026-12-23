@@ -8,7 +8,7 @@ from search.query_aql import construct_search_query_aql, extract_query_condition
     extract_rest_keywords, \
     volpage_filter_search_aql, get_filter_part_for_aql, \
     get_limit_part_for_aql, get_lang_condition_for_aql, \
-    extract_lang_param, LIST_AUTHORS, general_aql_condition_part, bind_params, sorted_search_aql, \
+    extract_lang_param, LIST_AUTHORS, general_aql_condition_part, complex_query_bind_params, sorted_search_aql, \
     volpage_filter_details, standardization_volpage, roman_to_int, \
     SimpleQuery, simple_query_bind_params, SimpleQueryType
 
@@ -1073,7 +1073,7 @@ class TestIsComplexQuery:
 
 def test_complex_query_bind_params(query_param):
     query_param['query'] = 'by:sujato cat OR dog'
-    bind_param = bind_params(query_param)
+    bind_param = complex_query_bind_params(query_param)
     assert bind_param == {'lang': 'en', 'query': 'by:sujato cat OR dog'}
 
 
