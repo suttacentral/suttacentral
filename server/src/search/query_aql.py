@@ -59,6 +59,7 @@ def language_iso_codes():
 
 
 class QueryType(Enum):
+    IS_COMPLEX = auto()
     CONTAINS_ONLY_NOT = auto()
     CONTAINS_AND = auto()
     IS_CHINESE_WITHOUT_SPACES = auto()
@@ -142,7 +143,9 @@ class Query:
         return is_complex_query(query_conditions)
 
     def query_type(self) -> QueryType:
-        if self.contains_only_not():
+        if self.is_complex():
+            return QueryType.IS_COMPLEX
+        elif self.contains_only_not():
             return QueryType.CONTAINS_ONLY_NOT
         # FIXME: I've retained existing behavior by returning
         #        CONTAINS_AND instead of IS_CHINESE_WITH_SPACES_WITH_AND
