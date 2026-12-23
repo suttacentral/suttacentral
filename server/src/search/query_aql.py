@@ -87,7 +87,6 @@ def construct_search_query_aql(
             query = query[1:-1]
     '''
 
-    # These variables might not be used due to reassignment in the following conditional
     aql_condition_part = general_aql_condition_part(matchpartial, query, selected_languages)
     search_aql = sorted_search_aql(aql_condition_part, limit, offset)
 
