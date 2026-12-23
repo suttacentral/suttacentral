@@ -97,7 +97,7 @@ def construct_search_query_aql(
         aql_condition_part = complex_aql_condition_part(query_conditions, query_param)
         search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
     else:
-        query = SimpleQuery(query_param['query'])
+        query = Query(query_param['query'])
         bind_param = simple_query_bind_params(query_param, query)
         aql_condition_part = simple_query_aql_condition_part(aql_condition_part, query_param, query)
         search_aql = simple_query_search_aql(search_aql, aql_condition_part, query_param, query)
@@ -254,7 +254,7 @@ def is_chinese_ex(query_conditions):
     return any(is_chinese(keyword) for keyword in keyword_list)
 
 
-class SimpleQueryType(Enum):
+class QueryType(Enum):
     CONTAINS_ONLY_NOT = auto()
     CONTAINS_AND = auto()
     IS_CHINESE_WITHOUT_SPACES = auto()
@@ -272,7 +272,7 @@ class SimpleQueryType(Enum):
     UNKNOWN = auto()
 
 
-class SimpleQuery:
+class Query:
     def __init__(self, query: str, languages: list[str] | None = None):
         self._query = query
         self._languages = []
@@ -333,46 +333,46 @@ class SimpleQuery:
     def has_lang_param(self) -> bool:
         return len(self.lang_param()) > 1
 
-    def query_type(self) -> SimpleQueryType:
+    def query_type(self) -> QueryType:
         if self.contains_only_not():
-            return SimpleQueryType.CONTAINS_ONLY_NOT
+            return QueryType.CONTAINS_ONLY_NOT
         # FIXME: I've retained existing behavior by returning
         #        CONTAINS_AND instead of IS_CHINESE_WITH_SPACES_WITH_AND
         elif self.contains_and():
-            return SimpleQueryType.CONTAINS_AND
+            return QueryType.CONTAINS_AND
         elif self.is_chinese_without_spaces():
-            return SimpleQueryType.IS_CHINESE_WITHOUT_SPACES
+            return QueryType.IS_CHINESE_WITHOUT_SPACES
         elif self.has_by_filter():
-            return SimpleQueryType.HAS_BY_FILTER
+            return QueryType.HAS_BY_FILTER
         elif self.is_volpage():
-            return SimpleQueryType.IS_VOLPAGE
+            return QueryType.IS_VOLPAGE
         elif self.is_reference():
-            return SimpleQueryType.IS_REFERENCE
+            return QueryType.IS_REFERENCE
         elif self.is_chinese_with_spaces_without_and():
-            return SimpleQueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND
+            return QueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND
         elif self.is_chinese_with_spaces_with_and():
-            return SimpleQueryType.IS_CHINESE_WITH_SPACES_WITH_AND
+            return QueryType.IS_CHINESE_WITH_SPACES_WITH_AND
         elif self.has_or_but_not_language_command():
-            return SimpleQueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND
+            return QueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND
         elif self.has_in_filter():
-            return SimpleQueryType.HAS_IN_FILTER
+            return QueryType.HAS_IN_FILTER
         elif self.is_list_authors():
-            return SimpleQueryType.IS_LIST_AUTHORS
+            return QueryType.IS_LIST_AUTHORS
         elif self.is_title():
-            return SimpleQueryType.IS_TITLE
+            return QueryType.IS_TITLE
         elif self.is_list_language():
-            return SimpleQueryType.IS_LIST_LANGUAGE
+            return QueryType.IS_LIST_LANGUAGE
         elif self.is_language():
-            return SimpleQueryType.IS_LANGUAGE
+            return QueryType.IS_LANGUAGE
         else:
-            return SimpleQueryType.UNKNOWN
+            return QueryType.UNKNOWN
 
     @property
     def query_string(self) -> str:
         return self._query
 
 
-def simple_query_bind_params(query_param: dict, query: SimpleQuery):
+def simple_query_bind_params(query_param: dict, query: Query):
     return {
         'query': simple_query_bind_param_query(query),
         'lang': simple_query_bind_param_lang(query, query_param)
@@ -381,17 +381,17 @@ def simple_query_bind_params(query_param: dict, query: SimpleQuery):
 
 def simple_query_bind_param_query(query) -> str:
     match query.query_type():
-        case SimpleQueryType.HAS_BY_FILTER:
+        case QueryType.HAS_BY_FILTER:
             return query.query_string[len(constant.CMD_BY):]
-        case SimpleQueryType.IS_REFERENCE:
+        case QueryType.IS_REFERENCE:
             return query.query_string[len(constant.CMD_REFERENCE):].strip()
-        case SimpleQueryType.HAS_IN_FILTER:
+        case QueryType.HAS_IN_FILTER:
             return query.query_string[len(constant.CMD_IN):].lower()
-        case SimpleQueryType.IS_TITLE:
+        case QueryType.IS_TITLE:
             return query.query_string[len(constant.CMD_TITLE):]
-        case SimpleQueryType.IS_LIST_AUTHORS:
+        case QueryType.IS_LIST_AUTHORS:
             return ''
-        case SimpleQueryType.IS_VOLPAGE:
+        case QueryType.IS_VOLPAGE:
             return volpage_reference(query.query_string)
         case _:
             return query.query_string
@@ -416,69 +416,69 @@ def simple_query_bind_param_lang(query, query_param):
     return bind_lang
 
 
-def simple_query_search_aql(search_aql: str, aql_condition_part: str, query_param: dict, query: SimpleQuery):
+def simple_query_search_aql(search_aql: str, aql_condition_part: str, query_param: dict, query: Query):
     match query.query_type():
-        case SimpleQueryType.CONTAINS_ONLY_NOT:
+        case QueryType.CONTAINS_ONLY_NOT:
             return unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        case SimpleQueryType.CONTAINS_AND:
+        case QueryType.CONTAINS_AND:
             return unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        case SimpleQueryType.IS_CHINESE_WITHOUT_SPACES:
+        case QueryType.IS_CHINESE_WITHOUT_SPACES:
             return unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        case SimpleQueryType.HAS_BY_FILTER:
+        case QueryType.HAS_BY_FILTER:
             # All author queries are complex, so we never get to here.
             return sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        case SimpleQueryType.IS_VOLPAGE:
+        case QueryType.IS_VOLPAGE:
             first_part_of_volpage, possible_volpages = volpage_filter_details(query)
             return volpage_filter_search_aql(possible_volpages, first_part_of_volpage)
-        case SimpleQueryType.IS_REFERENCE:
+        case QueryType.IS_REFERENCE:
             return reference_filter_search_aql()
-        case SimpleQueryType.IS_CHINESE_WITH_SPACES_WITH_AND:
+        case QueryType.IS_CHINESE_WITH_SPACES_WITH_AND:
             # We've already returned CONTAINS_AND, so we don't get to here.
             return unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        case SimpleQueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND:
+        case QueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND:
             return unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        case SimpleQueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND:
+        case QueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND:
             return unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        case SimpleQueryType.HAS_IN_FILTER:
+        case QueryType.HAS_IN_FILTER:
             return language_search_aql(aql_condition_part, query_param)
-        case SimpleQueryType.IS_LIST_AUTHORS:
+        case QueryType.IS_LIST_AUTHORS:
             return LIST_AUTHORS
-        case SimpleQueryType.IS_TITLE:
+        case QueryType.IS_TITLE:
             return unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        case SimpleQueryType.IS_LIST_LANGUAGE:
+        case QueryType.IS_LIST_LANGUAGE:
             return list_language_search_aql()
-        case SimpleQueryType.IS_LANGUAGE:
+        case QueryType.IS_LANGUAGE:
             return unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-        case SimpleQueryType.UNKNOWN:
+        case QueryType.UNKNOWN:
             return search_aql
 
 
-def simple_query_aql_condition_part(aql_condition_part: str, query_param: dict, query: SimpleQuery):
+def simple_query_aql_condition_part(aql_condition_part: str, query_param: dict, query: Query):
     match query.query_type():
-        case SimpleQueryType.CONTAINS_ONLY_NOT:
+        case QueryType.CONTAINS_ONLY_NOT:
             return not_operator_aql_condition_part(query_param['query'], query_param)
-        case SimpleQueryType.CONTAINS_AND:
+        case QueryType.CONTAINS_AND:
             return and_operator_aql_condition_part(query_param)
-        case SimpleQueryType.IS_CHINESE_WITHOUT_SPACES:
+        case QueryType.IS_CHINESE_WITHOUT_SPACES:
             return chinese_keywords_aql_condition_part(query_param)
-        case SimpleQueryType.HAS_BY_FILTER:
+        case QueryType.HAS_BY_FILTER:
             # All author queries are complex, so we never get to here.
             return author_filter_aql_condition_part()
-        case SimpleQueryType.IS_CHINESE_WITH_SPACES_WITH_AND:
+        case QueryType.IS_CHINESE_WITH_SPACES_WITH_AND:
             # We've already returned CONTAINS_AND, so we don't get to here.
             keywords = query_param['query'].split(constant.OPERATOR_AND)
             return and_operator_aql_condition_part(keywords)
-        case SimpleQueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND:
+        case QueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND:
             keywords = query_param['query'].split(' ')
             return multi_keyword_aql_condition_part(keywords, query_param)
-        case SimpleQueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND:
+        case QueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND:
             keywords = query_param['query'].split(constant.OPERATOR_OR)
             return multi_keyword_aql_condition_part(keywords, query_param)
-        case SimpleQueryType.HAS_IN_FILTER:
+        case QueryType.HAS_IN_FILTER:
             return collection_filter_aql_condition_part()
-        case SimpleQueryType.IS_TITLE:
+        case QueryType.IS_TITLE:
             return title_filter_aql_condition_part()
-        case SimpleQueryType.IS_LANGUAGE:
+        case QueryType.IS_LANGUAGE:
             lang_param = query.lang_param()
             keyword_list, operator = lang_filter_details(lang_param)
             return lang_filter_aql_condition_part(keyword_list, lang_param[0], operator, query_param)
@@ -640,7 +640,7 @@ def title_filter_aql_condition_part():
         '''
 
 
-def volpage_filter_details(query: SimpleQuery):
+def volpage_filter_details(query: Query):
     vol_page_number = query.volpage_number()
     reference = volpage_reference(query.query_string)
     first_part_of_volpage = reference.split(' ')[0] if ' ' in reference else ''

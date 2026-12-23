@@ -10,7 +10,7 @@ from search.query_aql import construct_search_query_aql, extract_query_condition
     get_limit_part_for_aql, get_lang_condition_for_aql, \
     extract_lang_param, LIST_AUTHORS, general_aql_condition_part, complex_query_bind_params, sorted_search_aql, \
     volpage_filter_details, standardization_volpage, roman_to_int, \
-    SimpleQuery, simple_query_bind_params, SimpleQueryType
+    Query, simple_query_bind_params, QueryType
 
 GENERAL_QUERY_AQL = """\
 FOR d IN instant_search 
@@ -1281,46 +1281,46 @@ def test_lang_condition_for_aql(selected_languages, aql):
     assert get_lang_condition_for_aql(selected_languages) == aql
 
 
-class TestSimpleQuery:
+class TestQuery:
     @pytest.mark.parametrize(
         'query_str,query_type',
         [
-            ('ghosts NOT ghouls', SimpleQueryType.CONTAINS_ONLY_NOT),
-            ('ghosts AND ghouls', SimpleQueryType.CONTAINS_AND),
-            ('ghosts OR ghouls', SimpleQueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND),
-            ('lang:en ghosts', SimpleQueryType.IS_LANGUAGE),
-            ('lang:en ghosts OR ghouls', SimpleQueryType.IS_LANGUAGE),
-            ('四念处', SimpleQueryType.IS_CHINESE_WITHOUT_SPACES),
-            ('四念处 四圣谛', SimpleQueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND),
+            ('ghosts NOT ghouls', QueryType.CONTAINS_ONLY_NOT),
+            ('ghosts AND ghouls', QueryType.CONTAINS_AND),
+            ('ghosts OR ghouls', QueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND),
+            ('lang:en ghosts', QueryType.IS_LANGUAGE),
+            ('lang:en ghosts OR ghouls', QueryType.IS_LANGUAGE),
+            ('四念处', QueryType.IS_CHINESE_WITHOUT_SPACES),
+            ('四念处 四圣谛', QueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND),
             # FIXME: Should be IS_CHINESE_WITH_SPACES_WITH_AND
-            ('四念处 AND 四圣谛', SimpleQueryType.CONTAINS_AND),
-            ('by:sujato ghosts', SimpleQueryType.HAS_BY_FILTER),
-            ('in:mn ghosts', SimpleQueryType.HAS_IN_FILTER),
-            ('title:ghosts', SimpleQueryType.IS_TITLE),
-            ('volpage:SN ii 4', SimpleQueryType.IS_VOLPAGE),
-            ('list authors', SimpleQueryType.IS_LIST_AUTHORS),
-            ('list en', SimpleQueryType.IS_LIST_LANGUAGE),
-            ('list de', SimpleQueryType.IS_LIST_LANGUAGE),
-            ('lang:', SimpleQueryType.UNKNOWN),
-            ('lang:en', SimpleQueryType.UNKNOWN),
-            ('lang:en ghosts', SimpleQueryType.IS_LANGUAGE),
+            ('四念处 AND 四圣谛', QueryType.CONTAINS_AND),
+            ('by:sujato ghosts', QueryType.HAS_BY_FILTER),
+            ('in:mn ghosts', QueryType.HAS_IN_FILTER),
+            ('title:ghosts', QueryType.IS_TITLE),
+            ('volpage:SN ii 4', QueryType.IS_VOLPAGE),
+            ('list authors', QueryType.IS_LIST_AUTHORS),
+            ('list en', QueryType.IS_LIST_LANGUAGE),
+            ('list de', QueryType.IS_LIST_LANGUAGE),
+            ('lang:', QueryType.UNKNOWN),
+            ('lang:en', QueryType.UNKNOWN),
+            ('lang:en ghosts', QueryType.IS_LANGUAGE),
         ]
     )
     def test_query_type(self, query_str, query_type):
-        simple_query = SimpleQuery(query_str)
-        assert simple_query.query_type() == query_type
+        query = Query(query_str)
+        assert query.query_type() == query_type
 
     def test_is_chinese_with_spaces_without_and(self):
-        simple_query = SimpleQuery('四念处 四圣谛')
-        assert simple_query.is_chinese_with_spaces_without_and()
-        simple_query = SimpleQuery('四念处 AND 四圣谛')
-        assert not simple_query.is_chinese_with_spaces_without_and()
+        query = Query('四念处 四圣谛')
+        assert query.is_chinese_with_spaces_without_and()
+        query = Query('四念处 AND 四圣谛')
+        assert not query.is_chinese_with_spaces_without_and()
 
     def test_is_chinese_with_spaces_with_and(self):
-        simple_query = SimpleQuery('四念处 四圣谛')
-        assert not simple_query.is_chinese_with_spaces_with_and()
-        simple_query = SimpleQuery('四念处 AND 四圣谛')
-        assert simple_query.is_chinese_with_spaces_with_and()
+        query = Query('四念处 四圣谛')
+        assert not query.is_chinese_with_spaces_with_and()
+        query = Query('四念处 AND 四圣谛')
+        assert query.is_chinese_with_spaces_with_and()
 
     @pytest.mark.parametrize(
         'query,has_param',
@@ -1331,15 +1331,15 @@ class TestSimpleQuery:
         ]
     )
     def test_has_lang_param(self, query, has_param):
-        simple_query = SimpleQuery(query)
-        assert simple_query.has_lang_param() == has_param
+        query = Query(query)
+        assert query.has_lang_param() == has_param
 
 
 class TestSimpleQueryBindParams:
     def test_query(self, with_iso_langauge_codes, query_param):
         query_str = 'ghosts'
         query_param['query'] = query_str
-        query = SimpleQuery(query_str)
+        query = Query(query_str)
         assert simple_query_bind_params(query_param, query)['query'] == query_str
 
     @pytest.mark.parametrize(
@@ -1357,7 +1357,7 @@ class TestSimpleQueryBindParams:
     )
     def test_language(self, with_iso_langauge_codes, query_param, query_str, language):
         query_param['query'] = query_str
-        query = SimpleQuery(query_str)
+        query = Query(query_str)
         assert simple_query_bind_params(query_param, query)['lang'] == language
 
     @pytest.mark.parametrize(
@@ -1379,7 +1379,7 @@ class TestSimpleQueryBindParams:
     def test_query(self, query_param, query_str, bind_query):
         with current_app().app_context():
             query_param['query'] = query_str
-            query = SimpleQuery(query_str)
+            query = Query(query_str)
             assert simple_query_bind_params(query_param, query)['query'] == bind_query
 
 
@@ -1395,7 +1395,7 @@ class TestVolpageFilterDetails:
     )
     def test_possible_volpages(self, query_param, query, volpages):
         query_param['query'] = query
-        query_obj = SimpleQuery(query)
+        query_obj = Query(query)
         _, possible_volpages = volpage_filter_details(query_obj)
         possible_volpages.sort()
         assert possible_volpages == volpages
@@ -1408,7 +1408,7 @@ class TestVolpageFilterDetails:
     )
     def test_first_part_of_volpage(self, query_param, query, first_part_of_volpage):
         query_param['query'] = query
-        query_obj = SimpleQuery(query)
+        query_obj = Query(query)
         actual, _ = volpage_filter_details(query_obj)
         assert actual == first_part_of_volpage
 
