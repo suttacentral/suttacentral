@@ -9,7 +9,7 @@ from search.query_aql import construct_search_query_aql, extract_query_condition
     volpage_filter_search_aql, get_filter_part_for_aql, \
     get_limit_part_for_aql, get_lang_condition_for_aql, \
     extract_lang_param, LIST_AUTHORS, general_aql_condition_part, bind_params, sorted_search_aql, \
-    generate_aql_for_simple_query, volpage_filter_details, standardization_volpage, roman_to_int, \
+    volpage_filter_details, standardization_volpage, roman_to_int, \
     SimpleQuery, simple_query_bind_params, SimpleQueryType
 
 GENERAL_QUERY_AQL = """\
@@ -1335,51 +1335,6 @@ class TestSimpleQuery:
         assert simple_query.has_lang_param() == has_param
 
 
-class TestGenerateAqlForSimpleQuery:
-    @pytest.mark.parametrize(
-        'query_in,query_out',
-        [
-            ('ghosts', 'ghosts'),
-            ('by:sujato ghosts', 'sujato ghosts'),
-            ('ref:xyz', 'xyz'),
-            ('in:mn ghosts', 'mn ghosts'),
-            ('list en', 'list en'),
-            ('list authors', ''),
-            ('title:ghosts', 'ghosts'),
-            ('volpage:SN ii 4', 'SN ii 4'),
-            ('volpage:sn ii 4', 'sn ii 4'),
-            ('volpage:SN ii', 'SN ii'),
-            ('volpage:S.II,236', 'Sn II 236'),
-        ]
-    )
-    def test_updates_query(self, query_param, query_in, query_out):
-        with current_app().app_context():
-            query_param['query'] = query_in
-            query = SimpleQuery(query_in)
-            _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param, query)
-            assert simple_query_bind_params(query_param, query)['query'] == query_out
-
-    @pytest.mark.parametrize(
-        'search_query,bind_lang',
-        [
-            ('ghosts', 'en'),
-            ('by:sujato ghosts', 'en'),
-            ('ref:xyz', 'en'),
-            ('in:mn ghosts', 'en'),
-            ('list de', 'de'),
-            ('list authors', ['en']),
-            ('title:ghosts', 'en'),
-            ('volpage:SN ii 4', 'en'),
-        ]
-    )
-    def test_bind_param_lang(self, with_iso_langauge_codes, query_param, search_query, bind_lang):
-        with current_app().app_context():
-            query_param['query'] = search_query
-            query = SimpleQuery(search_query)
-            _ = generate_aql_for_simple_query('SEARCH AQL', 'AQL CONDITION PART', query_param, query)
-            assert simple_query_bind_params(query_param, query)['lang'] == bind_lang
-
-
 class TestSimpleQueryBindParams:
     def test_query(self, with_iso_langauge_codes, query_param):
         query_str = 'ghosts'
@@ -1404,6 +1359,28 @@ class TestSimpleQueryBindParams:
         query_param['query'] = query_str
         query = SimpleQuery(query_str)
         assert simple_query_bind_params(query_param, query)['lang'] == language
+
+    @pytest.mark.parametrize(
+        'query_str,bind_query',
+        [
+            ('ghosts', 'ghosts'),
+            ('by:sujato ghosts', 'sujato ghosts'),
+            ('ref:xyz', 'xyz'),
+            ('in:mn ghosts', 'mn ghosts'),
+            ('list en', 'list en'),
+            ('list authors', ''),
+            ('title:ghosts', 'ghosts'),
+            ('volpage:SN ii 4', 'SN ii 4'),
+            ('volpage:sn ii 4', 'sn ii 4'),
+            ('volpage:SN ii', 'SN ii'),
+            ('volpage:S.II,236', 'Sn II 236'),
+        ]
+    )
+    def test_query(self, query_param, query_str, bind_query):
+        with current_app().app_context():
+            query_param['query'] = query_str
+            query = SimpleQuery(query_str)
+            assert simple_query_bind_params(query_param, query)['query'] == bind_query
 
 
 class TestVolpageFilterDetails:

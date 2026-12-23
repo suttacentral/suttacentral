@@ -59,12 +59,12 @@ def language_iso_codes():
 
 
 def construct_search_query_aql(
-    limit,
-    matchpartial,
-    offset,
-    query,
-    query_param,
-    selected_languages
+        limit,
+        matchpartial,
+        offset,
+        query,
+        query_param,
+        selected_languages
 ):
     '''
     if ':' not in query_param['query'] and not query_param['query'].startswith(constant.CMD_LIST):
@@ -99,7 +99,8 @@ def construct_search_query_aql(
         search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
     else:
         query = SimpleQuery(query_param['query'])
-        search_aql, aql_condition_part = generate_aql_for_simple_query(search_aql, aql_condition_part, query_param, query)
+        aql_condition_part = simple_query_aql_condition_part(aql_condition_part, query_param, query)
+        search_aql = simple_query_search_aql(search_aql, aql_condition_part, query_param, query)
         bind_param = simple_query_bind_params(query_param, query)
 
     return aql_condition_part, bind_param, search_aql
@@ -414,12 +415,6 @@ def simple_query_bind_param_lang(query, query_param):
         if language in available_languages:
             bind_lang = language
     return bind_lang
-
-
-def generate_aql_for_simple_query(search_aql: str, aql_condition_part: str, query_param: dict, query: SimpleQuery):
-    aql_condition_part = simple_query_aql_condition_part(aql_condition_part, query_param, query)
-    search_aql = simple_query_search_aql(search_aql, aql_condition_part, query_param, query)
-    return search_aql, aql_condition_part
 
 
 def simple_query_search_aql(search_aql: str, aql_condition_part: str, query_param: dict, query: SimpleQuery):
@@ -775,8 +770,8 @@ def roman_to_int(roman):
     result = 0
     for i in range(len(roman)):
         if (
-            i == len(roman) - 1 or
-            roman_dict[roman[i].upper()] >= roman_dict[roman[i + 1].upper()]
+                i == len(roman) - 1 or
+                roman_dict[roman[i].upper()] >= roman_dict[roman[i + 1].upper()]
         ):
             if roman[i].upper() in roman_dict:
                 result += roman_dict[roman[i].upper()]
@@ -1032,7 +1027,8 @@ def generate_conditions(query_conditions, operator):
         for keyword in keyword_list:
             zh_hant_keyword = zhconv_convert(keyword, 'zh-hant')
             zh_hans_keyword = zhconv_convert(keyword, 'zh-hans')
-            conditions.append(f'(CONTAINS(cjk_tokens, "{zh_hant_keyword}") OR CONTAINS(cjk_tokens, "{zh_hans_keyword}"))')
+            conditions.append(
+                f'(CONTAINS(cjk_tokens, "{zh_hant_keyword}") OR CONTAINS(cjk_tokens, "{zh_hans_keyword}"))')
     return conditions
 
 
