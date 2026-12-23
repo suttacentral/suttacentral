@@ -1301,9 +1301,9 @@ class TestSimpleQuery:
             ('list authors', SimpleQueryType.IS_LIST_AUTHORS),
             ('list en', SimpleQueryType.IS_LIST_LANGUAGE),
             ('list de', SimpleQueryType.IS_LIST_LANGUAGE),
-            ('lang:en', SimpleQueryType.IS_LANGUAGE),
             ('lang:', SimpleQueryType.IS_LANGUAGE),
-            ('lang:en lang:de', SimpleQueryType.IS_LANGUAGE),
+            ('lang:en', SimpleQueryType.IS_LANGUAGE),
+            ('lang:en ghosts', SimpleQueryType.IS_LANGUAGE),
         ]
     )
     def test_query_type(self, query_str, query_type):
