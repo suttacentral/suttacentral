@@ -54,6 +54,10 @@ RETURN {
 '''
 
 
+def language_iso_codes():
+    return list(get_db().aql.execute('FOR l IN language RETURN l.iso_code'))
+
+
 def construct_search_query_aql(
     limit,
     matchpartial,
@@ -400,7 +404,7 @@ def simple_query_bind_param_lang(query, query_param):
         bind_lang = query_param['selected_languages']
     elif query.is_list_language():
         language = query_param['query'].split(' ')[1]
-        available_languages = list(get_db().aql.execute('FOR l IN language RETURN l.iso_code'))
+        available_languages = language_iso_codes()
         if language in available_languages:
             bind_lang = language
     return bind_lang
