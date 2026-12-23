@@ -217,12 +217,13 @@ def construct_search_query_aql(
 
     query_conditions = extract_query_conditions(query)
 
-    if is_complex_query(query_conditions):
+    query = Query(query_param['query'])
+
+    if query.query_type() == QueryType.IS_COMPLEX:
         bind_param = complex_query_bind_params(query_param)
         aql_condition_part = complex_aql_condition_part(query_conditions, query_param)
         search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
     else:
-        query = Query(query_param['query'])
         bind_param = simple_query_bind_params(query_param, query)
         aql_condition_part = simple_query_aql_condition_part(aql_condition_part, query_param, query)
         search_aql = simple_query_search_aql(search_aql, aql_condition_part, query_param, query)
