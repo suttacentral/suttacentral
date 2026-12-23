@@ -137,6 +137,10 @@ class Query:
     def has_lang_param(self) -> bool:
         return len(self.lang_param()) > 1
 
+    def is_complex(self) -> bool:
+        query_conditions = extract_query_conditions(self._query)
+        return is_complex_query(query_conditions)
+
     def query_type(self) -> QueryType:
         if self.contains_only_not():
             return QueryType.CONTAINS_ONLY_NOT

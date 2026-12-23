@@ -1334,6 +1334,26 @@ class TestQuery:
         query = Query(query)
         assert query.has_lang_param() == has_param
 
+    @pytest.mark.parametrize(
+        'query,is_complex',
+        [
+            ('ghosts', False),
+            ('by:sujato ghosts', True),
+            ('ghosts OR goblins', False),
+            ('in:mn', False),
+            ('in:mn ghosts', True),
+            ('in:mn ghosts OR goblins', True),
+            ('in:mn by:sujato', False),
+            ('in:mn by:sujato ghosts', True),
+            ('ghosts NOT goblins', False),
+            ('by:sujato ghosts NOT goblins', True),
+            ('ebs: ghosts', False),
+            ('by:sujato ebs: ghosts', True),
+        ]
+    )
+    def test_is_complex(self, query, is_complex):
+        assert Query(query).is_complex() is is_complex
+
 
 class TestSimpleQueryBindParams:
     def test_query(self, with_iso_langauge_codes, query_param):
