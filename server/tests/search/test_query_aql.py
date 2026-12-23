@@ -1285,6 +1285,7 @@ class TestQuery:
     @pytest.mark.parametrize(
         'query_str,query_type',
         [
+            ('ghosts', QueryType.GENERAL),
             ('by:sujato ghosts', QueryType.IS_COMPLEX),
             ('ghosts NOT ghouls', QueryType.CONTAINS_ONLY_NOT),
             ('ghosts AND ghouls', QueryType.CONTAINS_AND),
