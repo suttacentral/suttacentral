@@ -273,7 +273,7 @@ class SimpleQueryType(Enum):
 
 
 class SimpleQuery:
-    def __init__(self, query: str):
+    def __init__(self, query: str, languages: list[str] | None = None):
         self._query = query
 
     def contains_only_not(self) -> bool:
