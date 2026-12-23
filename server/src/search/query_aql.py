@@ -99,9 +99,9 @@ def construct_search_query_aql(
         search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
     else:
         query = SimpleQuery(query_param['query'])
+        bind_param = simple_query_bind_params(query_param, query)
         aql_condition_part = simple_query_aql_condition_part(aql_condition_part, query_param, query)
         search_aql = simple_query_search_aql(search_aql, aql_condition_part, query_param, query)
-        bind_param = simple_query_bind_params(query_param, query)
 
     return aql_condition_part, bind_param, search_aql
 
