@@ -418,55 +418,60 @@ def simple_query_bind_param_lang(query, query_param):
 
 def generate_aql_for_simple_query(search_aql: str, aql_condition_part: str, query_param: dict, query: SimpleQuery):
     aql_condition_part = simple_query_aql_condition_part(aql_condition_part, query_param, query)
+    search_aql = simple_query_search_aql(search_aql, aql_condition_part, query_param, query)
+    return search_aql, aql_condition_part
+
+
+def simple_query_search_aql(search_aql: str, aql_condition_part: str, query_param: dict, query: SimpleQuery):
     match query.query_type():
         case SimpleQueryType.CONTAINS_ONLY_NOT:
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-            return search_aql, aql_condition_part
+            return search_aql
         case SimpleQueryType.CONTAINS_AND:
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-            return search_aql, aql_condition_part
+            return search_aql
         case SimpleQueryType.IS_CHINESE_WITHOUT_SPACES:
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-            return search_aql, aql_condition_part
+            return search_aql
         case SimpleQueryType.HAS_BY_FILTER:
             # All author queries are complex, so we never get to here.
             aql_condition_part = author_filter_aql_condition_part()
             search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-            return search_aql, aql_condition_part
+            return search_aql
         case SimpleQueryType.IS_VOLPAGE:
             first_part_of_volpage, possible_volpages = volpage_filter_details(query)
             search_aql = volpage_filter_search_aql(possible_volpages, first_part_of_volpage)
-            return search_aql, aql_condition_part
+            return search_aql
         case SimpleQueryType.IS_REFERENCE:
             search_aql = reference_filter_search_aql()
-            return search_aql, aql_condition_part
+            return search_aql
         case SimpleQueryType.IS_CHINESE_WITH_SPACES_WITH_AND:
             # We've already returned CONTAINS_AND, so we don't get to here.
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-            return search_aql, aql_condition_part
+            return search_aql
         case SimpleQueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND:
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-            return search_aql, aql_condition_part
+            return search_aql
         case SimpleQueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND:
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-            return search_aql, aql_condition_part
+            return search_aql
         case SimpleQueryType.HAS_IN_FILTER:
             search_aql = language_search_aql(aql_condition_part, query_param)
-            return search_aql, aql_condition_part
+            return search_aql
         case SimpleQueryType.IS_LIST_AUTHORS:
             search_aql = LIST_AUTHORS
-            return search_aql, aql_condition_part
+            return search_aql
         case SimpleQueryType.IS_TITLE:
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-            return search_aql, aql_condition_part
+            return search_aql
         case SimpleQueryType.IS_LIST_LANGUAGE:
             search_aql = list_language_search_aql()
-            return search_aql, aql_condition_part
+            return search_aql
         case SimpleQueryType.IS_LANGUAGE:
             search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-            return search_aql, aql_condition_part
+            return search_aql
         case SimpleQueryType.UNKNOWN:
-            return search_aql, aql_condition_part
+            return search_aql
 
 
 def simple_query_aql_condition_part(aql_condition_part: str, query_param: dict, query: SimpleQuery):
