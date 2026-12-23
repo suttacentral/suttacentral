@@ -480,10 +480,6 @@ def simple_query_aql_condition_part(aql_condition_part: str, query_param: dict, 
         case SimpleQueryType.HAS_BY_FILTER:
             # All author queries are complex, so we never get to here.
             return author_filter_aql_condition_part()
-        case SimpleQueryType.IS_VOLPAGE:
-            return aql_condition_part
-        case SimpleQueryType.IS_REFERENCE:
-            return aql_condition_part
         case SimpleQueryType.IS_CHINESE_WITH_SPACES_WITH_AND:
             # We've already returned CONTAINS_AND, so we don't get to here.
             keywords = query_param['query'].split(constant.OPERATOR_AND)
@@ -496,17 +492,13 @@ def simple_query_aql_condition_part(aql_condition_part: str, query_param: dict, 
             return multi_keyword_aql_condition_part(keywords, query_param)
         case SimpleQueryType.HAS_IN_FILTER:
             return collection_filter_aql_condition_part()
-        case SimpleQueryType.IS_LIST_AUTHORS:
-            return aql_condition_part
         case SimpleQueryType.IS_TITLE:
             return title_filter_aql_condition_part()
-        case SimpleQueryType.IS_LIST_LANGUAGE:
-            return aql_condition_part
         case SimpleQueryType.IS_LANGUAGE:
             lang_param = query.lang_param()
             keyword_list, operator = lang_filter_details(lang_param)
             return lang_filter_aql_condition_part(keyword_list, lang_param[0], operator, query_param)
-        case SimpleQueryType.UNKNOWN:
+        case _:
             return aql_condition_part
 
 
