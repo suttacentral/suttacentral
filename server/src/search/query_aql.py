@@ -430,7 +430,6 @@ def simple_query_search_aql(search_aql: str, aql_condition_part: str, query_para
             return search_aql
         case SimpleQueryType.HAS_BY_FILTER:
             # All author queries are complex, so we never get to here.
-            aql_condition_part = author_filter_aql_condition_part()
             search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
             return search_aql
         case SimpleQueryType.IS_VOLPAGE:
