@@ -7,48 +7,10 @@ from search.instant_search import (
     sanitize_quoted_query,
     normalize_filter_commands
 )
-from search.query_aql import extract_query_conditions, extract_not_param, extract_lang_param
+from search.boolean_query import extract_not_param
 from search.validate_filter import validate_filter_commands
 
 client = app.test_client()
-
-
-def test_extract_param():
-    assert extract_query_conditions('in:sn by:sujato cat') == {"collection": "sn", "author": "sujato", "or": ["cat"]}
-    assert extract_query_conditions('cat in:sn by:sujato') == {"collection": "sn", "author": "sujato", "or": ["cat"]}
-    assert extract_query_conditions('in:an by:sujato dog') == {"collection": "an", "author": "sujato", "or": ["dog"]}
-    assert extract_query_conditions('by:sujato dog in:an') == {"collection": "an", "author": "sujato", "or": ["dog"]}
-    # assert extract_query_conditions('in:dn by:sujato "root of suffering"') == {"collection": "dn", "author": "sujato", "or": ["root of suffering"]}
-    # assert extract_query_conditions('in:dn by:sujato root of suffering') == {"collection": "dn", "author": "sujato", "and": ["root", "of", "suffering"]}
-    assert extract_query_conditions('in:dn by:sujato root of suffering') == {"collection": "dn", "author": "sujato",
-                                                                             "or": ["root of suffering"]}
-    assert extract_query_conditions('in:mn by:sujato cat OR dog') == {"collection": "mn", "author": "sujato",
-                                                                      "or": ["cat", "dog"]}
-    assert extract_query_conditions('in:sn cat') == {"collection": "sn", "or": ["cat"]}
-    assert extract_query_conditions('by:sujato cat') == {"author": "sujato", "or": ["cat"]}
-    assert extract_query_conditions('by:sujato cat AND dog') == {"author": "sujato", "and": ["cat", "dog"]}
-    assert extract_query_conditions('in:mn by:sujato cat AND dog') == {"collection": "mn", "author": "sujato",
-                                                                       "and": ["cat", "dog"]}
-    assert extract_query_conditions('by:sujato dog AND cat in:mn') == {"collection": "mn", "author": "sujato",
-                                                                       "and": ["dog", "cat"]}
-    assert extract_query_conditions('cat AND dog in:mn by:sujato') == {"collection": "mn", "author": "sujato",
-                                                                       "and": ["cat", "dog"]}
-    assert extract_query_conditions('in:vinaya cat') == {"collection": "vinaya", "or": ["cat"]}
-    assert extract_query_conditions('cat in:vinaya') == {"collection": "vinaya", "or": ["cat"]}
-    assert extract_query_conditions('in:sutta cat') == {"collection": "sutta", "or": ["cat"]}
-    assert extract_query_conditions('in:abhidhamma cat') == {"collection": "abhidhamma", "or": ["cat"]}
-    assert extract_query_conditions('NOT cat in:an10') == {"collection": "an10", "not": ["cat"]}
-    assert extract_query_conditions('in:vinaya respect NOT feet') == {"collection": "vinaya", "or": ["respect"],
-                                                                      "not": ["feet"]}
-    assert extract_query_conditions('respect NOT feet in:vinaya') == {"collection": "vinaya", "or": ["respect"],
-                                                                      "not": ["feet"]}
-
-
-def test_extract_lang_param():
-    assert extract_lang_param('lang:en cat') == ['en', 'cat']
-    assert extract_lang_param('lang:pli cat OR dog') == ['pli', 'cat OR dog']
-    assert extract_lang_param('lang:zh 如是') == ['zh', '如是']
-    assert extract_lang_param('lang:zh 如是 AND 八正道') == ['zh', '如是 AND 八正道']
 
 
 def test_extract_not_param():

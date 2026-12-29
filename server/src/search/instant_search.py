@@ -8,8 +8,9 @@ import unicodedata
 import string
 
 from search.chinese import is_chinese, extend_chinese_keywords, find_chinese_sentences_with_keyword
-from search.query_aql import extract_query_conditions, extract_lang_param, \
-    construct_search_query_aql
+from search.query_aql import construct_search_query_aql
+from search.query_parser import extract_lang_param
+from search.query_conditions import extract_query_conditions
 from search.validate_filter import validate_filter_commands
 
 INSTANT_SEARCH_VIEW = 'instant_search'

@@ -4,13 +4,13 @@ from common.arangodb import get_db
 from common.utils import current_app
 from compare import changes, Replaced
 from search import constant
-from search.query_aql import construct_search_query_aql, extract_query_conditions, is_complex_query, \
-    extract_rest_keywords, \
-    volpage_filter_search_aql, get_filter_part_for_aql, \
-    get_limit_part_for_aql, get_lang_condition_for_aql, \
-    extract_lang_param, LIST_AUTHORS, general_aql_condition_part, sorted_search_aql, \
-    volpage_filter_details, standardization_volpage, roman_to_int, \
-    Query, QueryType, bind_params
+from search.query_aql import construct_search_query_aql, LIST_AUTHORS, bind_params
+from search.volpage_query import volpage_filter_details, volpage_filter_search_aql, standardization_volpage, \
+    roman_to_int
+from search.language_query import get_lang_condition_for_aql
+from search.general_query import general_aql_condition_part
+from search.query_parser import Query, extract_lang_param
+from search.search_aql import sorted_search_aql, get_filter_part_for_aql, get_limit_part_for_aql
 
 GENERAL_QUERY_AQL = """\
 FOR d IN instant_search 
@@ -994,118 +994,6 @@ class TestConstructSearchQueryAql:
             )
 
 
-class TestExtractQueryConditions:
-    def test_empty_when_no_conditions(self):
-        assert extract_query_conditions('ghosts') == dict()
-
-    def test_extracts_author(self):
-        # NOTE: This hits the line: del result['or']
-        #       But not             del result['and']
-        # Where does the OR come from?
-        assert extract_query_conditions('by:sujato') == {'author': 'sujato'}
-
-    def test_extracts_collection(self):
-        assert extract_query_conditions('in:dn') == {'collection': 'dn'}
-
-    def test_makes_a_complex_query_when_in_collection_with_keyword(self):
-        assert extract_query_conditions('in:dn cat') == {'collection': 'dn', 'or': ['cat']}
-
-    def test_extracts_or(self):
-        assert extract_query_conditions('in:dn dog OR cat') == {'collection': 'dn', 'or': ['dog', 'cat']}
-
-    def test_extracts_and(self):
-        assert extract_query_conditions('in:dn dog OR cat') == {'collection': 'dn', 'or': ['dog', 'cat']}
-
-    def test_or_missing_left_operand(self):
-        assert extract_query_conditions('in:dn OR cat') == {'collection': 'dn', 'or': ['OR cat']}
-
-    def test_or_missing_right_operand(self):
-        assert extract_query_conditions('in:dn cat OR') == {'collection': 'dn', 'or': ['cat OR']}
-
-    def test_or_alone(self):
-        assert extract_query_conditions('in:dn OR') == {'collection': 'dn', 'or': ['OR']}
-
-
-class TestIsComplexQuery:
-    @pytest.mark.parametrize(
-        'conditions,is_complex', [
-            ({'author': 'sujato', 'or': ['dog', 'cat']}, True),
-            ({'author': 'sujato', 'and': ['dog', 'cat']}, True),
-            ({'author': 'sujato', 'and': ['dog', 'cat'], 'or': ['horse', 'lion']}, True),
-        ]
-    )
-    def test_is_complex_query(self, conditions, is_complex):
-        assert is_complex_query(conditions) is True
-
-    @pytest.mark.parametrize(
-        'conditions,is_complex', [
-            (dict(), False),
-            ({'author': 'sujato'}, False),
-            ({'collection': 'dn'}, False),
-            ({'author': 'sujato', 'collection': 'dn'}, False),
-            ({'or': ['dog', 'cat']}, False),
-            ({'and': ['dog', 'cat']}, False),
-        ]
-    )
-    def test_is_not_complex_query(self, conditions, is_complex):
-        assert is_complex_query(conditions) is False
-
-    @pytest.mark.parametrize(
-        'query,is_complex', [
-            ('ghosts', False),
-            ('by:sujato ghosts', True),
-            ('ghosts OR goblins', False),
-            ('in:mn', False),
-            ('in:mn ghosts', True),
-            ('in:mn ghosts OR goblins', True),
-            ('in:mn by:sujato', False),
-            ('in:mn by:sujato ghosts', True),
-            ('ghosts NOT goblins', False),
-            ('by:sujato ghosts NOT goblins', True),
-            ('ebs: ghosts', False),
-            ('by:sujato ebs: ghosts', True),
-        ]
-    )
-    def test_from_query_conditions(self, query, is_complex):
-        query_conditions = extract_query_conditions(query)
-        assert is_complex_query(query_conditions) is is_complex
-
-
-class TestExtractRestKeywords:
-    def test_adds_or_to_result(self):
-        result = {}
-        extract_rest_keywords(result, 'dog OR cat')
-        assert result == {'or': ['dog', 'cat']}
-
-    def test_adds_and_to_result(self):
-        result = {}
-        extract_rest_keywords(result, 'dog AND cat')
-        assert result == {'and': ['dog', 'cat']}
-
-    def test_adds_not_to_result(self):
-        result = {}
-        extract_rest_keywords(result, 'dog NOT cat')
-        assert result == {'not': ['cat'], 'or': ['dog']} != {}
-
-    def test_adds_empty_or_when_no_operator_keywords(self):
-        result = {}
-        param = 'by:sujato'
-        extract_rest_keywords(result, param)
-        assert result == {'or': ['']}
-
-    def test_single_keyword_no_conditions(self):
-        result = {}
-        param = 'ghosts'
-        extract_rest_keywords(result, param)
-        assert result == {'or': ['ghosts']}
-
-    def test_keywords_no_conditions(self):
-        result = {}
-        param = 'ghosts goblins witches'
-        extract_rest_keywords(result, param)
-        assert result == {'or': ['ghosts goblins witches']}
-
-
 class TestGenerateAqlForVolpageFilter:
     def test_generates_aql(self):
         aql = volpage_filter_search_aql(possible_volpages=[
@@ -1273,83 +1161,6 @@ def test_get_limit_part_for_aql():
 )
 def test_lang_condition_for_aql(selected_languages, aql):
     assert get_lang_condition_for_aql(selected_languages) == aql
-
-
-class TestQuery:
-    @pytest.mark.parametrize(
-        'query_str,query_type',
-        [
-            ('ghosts', QueryType.GENERAL),
-            ('by:sujato ghosts', QueryType.IS_COMPLEX),
-            ('ghosts NOT ghouls', QueryType.CONTAINS_ONLY_NOT),
-            ('ghosts AND ghouls', QueryType.CONTAINS_AND),
-            ('ghosts OR ghouls', QueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND),
-            ('lang:en ghosts', QueryType.IS_LANGUAGE),
-            ('lang:en ghosts OR ghouls', QueryType.IS_LANGUAGE),
-            ('四念处', QueryType.IS_CHINESE_WITHOUT_SPACES),
-            ('四念处 四圣谛', QueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND),
-            # FIXME: Should be IS_CHINESE_WITH_SPACES_WITH_AND
-            ('四念处 AND 四圣谛', QueryType.CONTAINS_AND),
-            # FIXME: by: and in: always result in complex query
-            # ('by:sujato ghosts', QueryType.HAS_BY_FILTER),
-            # ('in:mn ghosts', QueryType.HAS_IN_FILTER),
-            ('title:ghosts', QueryType.IS_TITLE),
-            ('volpage:SN ii 4', QueryType.IS_VOLPAGE),
-            ('list authors', QueryType.IS_LIST_AUTHORS),
-            ('list en', QueryType.IS_LIST_LANGUAGE),
-            ('list de', QueryType.IS_LIST_LANGUAGE),
-            ('lang:', QueryType.GENERAL),
-            ('lang:en', QueryType.GENERAL),
-            ('lang:en ghosts', QueryType.IS_LANGUAGE),
-        ]
-    )
-    def test_query_type(self, query_str, query_type):
-        query = Query(query_str)
-        assert query.query_type() == query_type
-
-    def test_is_chinese_with_spaces_without_and(self):
-        query = Query('四念处 四圣谛')
-        assert query.is_chinese_with_spaces_without_and()
-        query = Query('四念处 AND 四圣谛')
-        assert not query.is_chinese_with_spaces_without_and()
-
-    def test_is_chinese_with_spaces_with_and(self):
-        query = Query('四念处 四圣谛')
-        assert not query.is_chinese_with_spaces_with_and()
-        query = Query('四念处 AND 四圣谛')
-        assert query.is_chinese_with_spaces_with_and()
-
-    @pytest.mark.parametrize(
-        'query,has_param',
-        [
-            ('lang:', False),
-            ('lang:en', False),
-            ('lang:en ghosts', True),
-        ]
-    )
-    def test_has_lang_param(self, query, has_param):
-        query = Query(query)
-        assert query.has_lang_param() == has_param
-
-    @pytest.mark.parametrize(
-        'query,is_complex',
-        [
-            ('ghosts', False),
-            ('by:sujato ghosts', True),
-            ('ghosts OR goblins', False),
-            ('in:mn', False),
-            ('in:mn ghosts', True),
-            ('in:mn ghosts OR goblins', True),
-            ('in:mn by:sujato', False),
-            ('in:mn by:sujato ghosts', True),
-            ('ghosts NOT goblins', False),
-            ('by:sujato ghosts NOT goblins', True),
-            ('ebs: ghosts', False),
-            ('by:sujato ebs: ghosts', True),
-        ]
-    )
-    def test_is_complex(self, query, is_complex):
-        assert Query(query).is_complex() is is_complex
 
 
 class TestBindParams:
