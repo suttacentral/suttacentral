@@ -14,11 +14,7 @@ from search.list_language import list_language_search_aql
 from search.query_parser import QueryType, Query
 from search.reference_query import reference_filter_search_aql
 from search.search_aql import sorted_search_aql, unsorted_search_aql, get_filter_part_for_aql
-from search.volpage_query import volpage_reference, volpage_filter_details, volpage_filter_search_aql
-
-
-def language_iso_codes():
-    return list(get_db().aql.execute('FOR l IN language RETURN l.iso_code'))
+from search.volpage_query import volpage_reference, volpage_filter_search_aql
 
 
 def construct_search_query_aql(
@@ -74,6 +70,10 @@ def bind_param_lang(query, query_param):
             return query_param['lang']
         case _:
             return query_param['lang']
+
+
+def language_iso_codes():
+    return list(get_db().aql.execute('FOR l IN language RETURN l.iso_code'))
 
 
 def aql_condition_part_builder(matchpartial, query, query_param, selected_languages):
