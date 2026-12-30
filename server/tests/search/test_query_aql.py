@@ -4,13 +4,13 @@ from common.arangodb import get_db
 from common.utils import current_app
 from compare import changes, Replaced
 from search import constant
-from search.query_aql import construct_search_query_aql, LIST_AUTHORS, bind_params
-from search.volpage_query import volpage_filter_details, volpage_filter_search_aql, standardization_volpage, \
-    roman_to_int
-from search.language_query import get_lang_condition_for_aql
 from search.general_query import general_aql_condition_part
+from search.language_query import get_lang_condition_for_aql
+from search.query_aql import construct_search_query_aql, LIST_AUTHORS
 from search.query_parser import Query, extract_lang_param
 from search.search_aql import sorted_search_aql, get_filter_part_for_aql, get_limit_part_for_aql
+from search.volpage_query import volpage_filter_details, standardization_volpage, \
+    roman_to_int
 
 GENERAL_QUERY_AQL = """\
 FOR d IN instant_search 
@@ -209,9 +209,49 @@ class TestConstructSearchQueryAql:
             'OR ANALYZER(LIKE(d.name, "%ghosts%"), "normalize") ) FILTER d.is_segmented != True   AND (d.lang IN [\'en\'] OR d.is_root==null)'
         ]
 
-    def test_bind_param(self):
-        result = self.invoke()
-        assert result[1] == {'lang': 'en', 'query': 'ghosts'}
+    @pytest.mark.parametrize(
+        'query,lang',
+        [
+            ('ghosts', 'en'),
+            ('by:sujato ghosts', 'en'),
+            ('ref:xyz', 'en'),
+            ('in:mn ghosts', 'en'),
+            ('list en', 'en'),
+            ('list de', 'de'),
+            ('list aa', 'en'),
+            ('list authors', ['en']),
+            ('title:ghosts', 'en'),
+            ('volpage:SN ii 4', 'en'),
+            ('by:sujato cat OR dog', 'en')
+        ]
+    )
+    def test_bind_param_lang(self, with_iso_langauge_codes, query, lang):
+        with current_app().app_context():
+            _, param, _ = self.invoke(query=query)
+            assert param['lang'] == lang
+
+    @pytest.mark.parametrize(
+        'query,bind_query',
+        [
+            # FIXME: by: and in: filters always result in a complex query.
+            # ('by:sujato ghosts', 'sujato ghosts'),
+            # ('in:mn ghosts', 'mn ghosts'),
+            ('ghosts', 'ghosts'),
+            ('ref:xyz', 'xyz'),
+            ('list en', 'list en'),
+            ('list authors', ''),
+            ('title:ghosts', 'ghosts'),
+            ('volpage:SN ii 4', 'SN ii 4'),
+            ('volpage:sn ii 4', 'sn ii 4'),
+            ('volpage:SN ii', 'SN ii'),
+            ('volpage:S.II,236', 'Sn II 236'),
+            ('by:sujato cat OR dog', 'by:sujato cat OR dog')
+        ]
+    )
+    def test_bind_param_lang(self, with_iso_langauge_codes, query, bind_query):
+        with current_app().app_context():
+            _, param, _ = self.invoke(query=query)
+            assert param['query'] == bind_query
 
     def test_generates_general_query_aql(self):
         _, _, search_aql = self.invoke()
@@ -1147,53 +1187,6 @@ def test_get_limit_part_for_aql():
 )
 def test_lang_condition_for_aql(selected_languages, aql):
     assert get_lang_condition_for_aql(selected_languages) == aql
-
-
-class TestBindParams:
-    @pytest.mark.parametrize(
-        'query_str,bind_query',
-        [
-            # FIXME: by: and in: filters always result in a complex query.
-            # ('by:sujato ghosts', 'sujato ghosts'),
-            # ('in:mn ghosts', 'mn ghosts'),
-            ('ghosts', 'ghosts'),
-            ('ref:xyz', 'xyz'),
-            ('list en', 'list en'),
-            ('list authors', ''),
-            ('title:ghosts', 'ghosts'),
-            ('volpage:SN ii 4', 'SN ii 4'),
-            ('volpage:sn ii 4', 'sn ii 4'),
-            ('volpage:SN ii', 'SN ii'),
-            ('volpage:S.II,236', 'Sn II 236'),
-            ('by:sujato cat OR dog', 'by:sujato cat OR dog')
-        ]
-    )
-    def test_query(self, query_param, query_str, bind_query):
-        with current_app().app_context():
-            query_param['query'] = query_str
-            query = Query(query_str)
-            assert bind_params(query_param, query)['query'] == bind_query
-
-    @pytest.mark.parametrize(
-        'query_str,language',
-        [
-            ('ghosts', 'en'),
-            ('by:sujato ghosts', 'en'),
-            ('ref:xyz', 'en'),
-            ('in:mn ghosts', 'en'),
-            ('list en', 'en'),
-            ('list de', 'de'),
-            ('list aa', 'en'),
-            ('list authors', ['en']),
-            ('title:ghosts', 'en'),
-            ('volpage:SN ii 4', 'en'),
-            ('by:sujato cat OR dog', 'en')
-        ]
-    )
-    def test_language(self, with_iso_langauge_codes, query_param, query_str, language):
-        query_param['query'] = query_str
-        query = Query(query_str)
-        assert bind_params(query_param, query)['lang'] == language
 
 
 class TestVolpageFilterDetails:

@@ -103,6 +103,7 @@ class Query:
         elif self.is_chinese_without_spaces():
             return QueryType.IS_CHINESE_WITHOUT_SPACES
         elif self.has_by_filter():
+            # FIXME: All author queries are complex, so we never get to here.
             return QueryType.HAS_BY_FILTER
         elif self.is_volpage():
             return QueryType.IS_VOLPAGE
