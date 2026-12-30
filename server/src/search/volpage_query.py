@@ -37,7 +37,9 @@ def volpage_filter_details(query: Query):
     return first_part_of_volpage, possible_volpages
 
 
-def volpage_filter_search_aql(possible_volpages, first_part_of_volpage):
+def volpage_filter_search_aql(query):
+    first_part_of_volpage, possible_volpages = volpage_filter_details(query)
+
     aql = '''
     FOR d IN instant_volpage_search
     SEARCH (PHRASE(d.volpage, @query, "common_text")

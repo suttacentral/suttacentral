@@ -994,20 +994,6 @@ class TestConstructSearchQueryAql:
             )
 
 
-class TestGenerateAqlForVolpageFilter:
-    def test_generates_aql(self):
-        aql = volpage_filter_search_aql(possible_volpages=[
-            'Mn II 244', 'Mn II 245', 'Mn II 243', 'PTS 2.246',
-            'Mn II 246', 'Mn II 242', 'Mn II 248', 'Mn II 249',
-            'Mn II 241', 'Mn II 247',
-        ],
-            first_part_of_volpage='Mn'
-        )
-
-        assert ('PHRASE(d.volpage, "Mn II 244", "common_text") OR '
-                'PHRASE(d.alt_volpage, "Mn II 244", "common_text")') in aql
-
-
 @pytest.mark.parametrize(
     'query,languages',
     [

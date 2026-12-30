@@ -123,8 +123,7 @@ def search_aql_builder(aql_condition_part, query, query_param):
             # All author queries are complex, so we never get to here.
             return sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
         case QueryType.IS_VOLPAGE:
-            first_part_of_volpage, possible_volpages = volpage_filter_details(query)
-            return volpage_filter_search_aql(possible_volpages, first_part_of_volpage)
+            return volpage_filter_search_aql(query)
         case QueryType.IS_REFERENCE:
             return reference_filter_search_aql()
         case QueryType.IS_CHINESE_WITH_SPACES_WITH_AND:
