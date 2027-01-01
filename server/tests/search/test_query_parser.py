@@ -1,6 +1,7 @@
 import pytest
 
-from search.query_parser import QueryType, Query, extract_lang_param
+from search.query_parser import QueryType, Query
+from search.language_query import extract_lang_param
 
 
 class TestQuery:

@@ -3,6 +3,7 @@ from enum import Enum, auto
 
 from search import constant
 from search.chinese import is_chinese
+from search.language_query import extract_lang_param
 from search.query_conditions import extract_query_conditions
 
 
@@ -26,11 +27,8 @@ class QueryType(Enum):
 
 
 class Query:
-    def __init__(self, query: str, languages: list[str] | None = None):
+    def __init__(self, query: str):
         self._query = query
-        self._languages = []
-        if languages is not None:
-            self._languages = languages
 
     def contains_only_not(self) -> bool:
         return constant.OPERATOR_NOT in self._query and 'AND' not in self._query and 'OR' not in self._query
@@ -77,14 +75,9 @@ class Query:
     def has_or_but_not_language_command(self) -> bool:
         return constant.OPERATOR_OR in self._query and not self._query.startswith(constant.CMD_LANG)
 
-    def volpage_number(self) -> re.Match[str] | None:
-        return re.search(r'\d+', self._query)
-
-    def lang_param(self) -> list[str]:
-        return extract_lang_param(self._query)
-
     def has_lang_param(self) -> bool:
-        return len(self.lang_param()) > 1
+        lang_param = extract_lang_param(self._query)
+        return len(lang_param) > 1
 
     def is_complex(self) -> bool:
         query_conditions = extract_query_conditions(self._query)
@@ -133,7 +126,3 @@ class Query:
         return self._query
 
 
-def extract_lang_param(query_string):
-    chunks = re.split(f"({constant.CMD_LANG}[a-z]+)\\s+", query_string)
-    chunks = [c for c in chunks if c]
-    return [c[len(constant.CMD_LANG):] if c.startswith(constant.CMD_LANG) else c for c in chunks]

@@ -1,3 +1,5 @@
+import re
+
 from unidecode import unidecode
 
 from search import constant
@@ -15,9 +17,9 @@ def language_search_aql(aql_condition_part, query_param):
     )
 
 
-def lang_filter_aql_condition_part(query, query_param):
-    lang_param = query.lang_param()
-    lang = query.lang_param()[0]
+def lang_filter_aql_condition_part(query_param):
+    lang_param = extract_lang_param(query_param['query'])
+    lang = lang_param[0]
     keyword_list, operator = lang_filter_details(lang_param)
     aql_condition_part = f'SEARCH (d.lang == "{lang}" OR d.name==@query) AND '
     if operator == 'OR':
@@ -69,3 +71,9 @@ def get_lang_condition_for_aql(selected_languages):
         return f' AND (d.lang IN {selected_languages} OR d.is_root==null) '
     else:
         return ''
+
+
+def extract_lang_param(query_string):
+    chunks = re.split(f"({constant.CMD_LANG}[a-z]+)\\s+", query_string)
+    chunks = [c for c in chunks if c]
+    return [c[len(constant.CMD_LANG):] if c.startswith(constant.CMD_LANG) else c for c in chunks]

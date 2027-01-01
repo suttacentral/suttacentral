@@ -11,9 +11,9 @@ def volpage_reference(query_string: str) -> str:
     return reference
 
 
-def volpage_filter_details(query: Query):
-    vol_page_number = query.volpage_number()
-    reference = volpage_reference(query.query_string)
+def volpage_filter_details(query: str):
+    vol_page_number = re.search(r'\d+', query)
+    reference = volpage_reference(query)
     first_part_of_volpage = reference.split(' ')[0] if ' ' in reference else ''
 
     possible_volpages = []
@@ -37,7 +37,7 @@ def volpage_filter_details(query: Query):
     return first_part_of_volpage, possible_volpages
 
 
-def volpage_filter_search_aql(query):
+def volpage_filter_search_aql(query: str):
     first_part_of_volpage, possible_volpages = volpage_filter_details(query)
 
     aql = '''

@@ -5,9 +5,9 @@ from common.utils import current_app
 from compare import changes, Replaced
 from search import constant
 from search.general_query import general_aql_condition_part
-from search.language_query import get_lang_condition_for_aql
+from search.language_query import get_lang_condition_for_aql, extract_lang_param
 from search.query_aql import construct_search_query_aql, LIST_AUTHORS
-from search.query_parser import Query, extract_lang_param
+from search.query_parser import Query
 from search.search_aql import sorted_search_aql, get_filter_part_for_aql, get_limit_part_for_aql
 from search.volpage_query import volpage_filter_details, standardization_volpage, \
     roman_to_int
@@ -1199,10 +1199,8 @@ class TestVolpageFilterDetails:
             )
         ]
     )
-    def test_possible_volpages(self, query_param, query, volpages):
-        query_param['query'] = query
-        query_obj = Query(query)
-        _, possible_volpages = volpage_filter_details(query_obj)
+    def test_possible_volpages(self, query, volpages):
+        _, possible_volpages = volpage_filter_details(query)
         possible_volpages.sort()
         assert possible_volpages == volpages
 
@@ -1212,10 +1210,8 @@ class TestVolpageFilterDetails:
             ('volpage:SN ii 4', 'SN'),
         ]
     )
-    def test_first_part_of_volpage(self, query_param, query, first_part_of_volpage):
-        query_param['query'] = query
-        query_obj = Query(query)
-        actual, _ = volpage_filter_details(query_obj)
+    def test_first_part_of_volpage(self, query, first_part_of_volpage):
+        actual, _ = volpage_filter_details(query)
         assert actual == first_part_of_volpage
 
 

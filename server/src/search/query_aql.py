@@ -43,45 +43,45 @@ def search_query_aql(query_param, matchpartial, selected_languages) -> SearchQue
 
     match query.query_type():
         case QueryType.IS_COMPLEX:
-            return complex_query_aql(query, query_param)
+            return complex_query_aql(query_param)
         case QueryType.CONTAINS_ONLY_NOT:
-            return contains_only_not_aql(query, query_param)
+            return contains_only_not_aql(query_param)
         case QueryType.CONTAINS_AND:
-            return contains_and_aql(query, query_param)
+            return contains_and_aql(query_param)
         case QueryType.IS_CHINESE_WITHOUT_SPACES:
-            return chinese_without_spaces_aql(query, query_param)
+            return chinese_without_spaces_aql(query_param)
         case QueryType.HAS_BY_FILTER:
-            return author_aql(query, query_param)
+            return author_aql(query_param)
         case QueryType.IS_VOLPAGE:
-            return volpage_aql(matchpartial, query, query_param, selected_languages)
+            return volpage_aql(query_param)
         case QueryType.IS_REFERENCE:
-            return reference_aql(matchpartial, query, query_param, selected_languages)
+            return reference_aql(query_param)
         case QueryType.IS_CHINESE_WITH_SPACES_WITH_AND:
-            return chinese_multi_keyword_with_and_aql(query, query_param)
+            return chinese_multi_keyword_with_and_aql(query_param)
         case QueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND:
-            return chinese_multi_keyword_without_and(query, query_param)
+            return chinese_multi_keyword_without_and(query_param)
         case QueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND:
-            return with_or_but_not_langauge_aql(query, query_param)
+            return with_or_but_not_langauge_aql(query_param)
         case QueryType.HAS_IN_FILTER:
-            return collection_aql(query, query_param)
+            return collection_aql(query_param)
         case QueryType.IS_TITLE:
-            return title_aql(query, query_param)
+            return title_aql(query_param)
         case QueryType.IS_LIST_AUTHORS:
-            return list_authors_aql(matchpartial, query, query_param, selected_languages)
+            return list_authors_aql(query_param)
         case QueryType.IS_LIST_LANGUAGE:
-            return list_language_aql(matchpartial, query, query_param, selected_languages)
+            return list_language_aql(query_param)
         case QueryType.IS_LANGUAGE:
-            return language_aql(query, query_param)
+            return language_aql(query_param)
         case QueryType.GENERAL:
-            return general_aql(matchpartial, query, query_param, selected_languages)
+            return general_aql(query_param)
         case _:
             raise Exception('Unknown QueryType')
 
 
-def complex_query_aql(query, query_param) -> SearchQueryAql:
+def complex_query_aql(query_param) -> SearchQueryAql:
     aql_condition_part = complex_aql_condition_part(query_param)
     search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-    params = {'query': query.query_string, 'lang': query_param['lang']}
+    params = {'query': query_param['query'], 'lang': query_param['lang']}
     return SearchQueryAql(
         search_aql=search_aql,
         aql_condition_part=aql_condition_part,
@@ -89,10 +89,10 @@ def complex_query_aql(query, query_param) -> SearchQueryAql:
     )
 
 
-def contains_only_not_aql(query, query_param) -> SearchQueryAql:
+def contains_only_not_aql(query_param) -> SearchQueryAql:
     aql_condition_part = not_operator_aql_condition_part(query_param['query'], query_param)
     search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-    params = {'query': query.query_string, 'lang': query_param['lang']}
+    params = {'query': query_param['query'], 'lang': query_param['lang']}
     return SearchQueryAql(
         search_aql=search_aql,
         aql_condition_part=aql_condition_part,
@@ -100,10 +100,10 @@ def contains_only_not_aql(query, query_param) -> SearchQueryAql:
     )
 
 
-def contains_and_aql(query, query_param) -> SearchQueryAql:
+def contains_and_aql(query_param) -> SearchQueryAql:
     aql_condition_part = and_operator_aql_condition_part(query_param)
     search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-    params = {'query': query.query_string, 'lang': query_param['lang']}
+    params = {'query': query_param['query'], 'lang': query_param['lang']}
     return SearchQueryAql(
         search_aql=search_aql,
         aql_condition_part=aql_condition_part,
@@ -111,10 +111,10 @@ def contains_and_aql(query, query_param) -> SearchQueryAql:
     )
 
 
-def chinese_without_spaces_aql(query, query_param) -> SearchQueryAql:
+def chinese_without_spaces_aql(query_param) -> SearchQueryAql:
     aql_condition_part = chinese_keywords_aql_condition_part(query_param)
     search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-    params = {'query': query.query_string, 'lang': query_param['lang']}
+    params = {'query': query_param['query'], 'lang': query_param['lang']}
     return SearchQueryAql(
         search_aql=search_aql,
         aql_condition_part=aql_condition_part,
@@ -122,11 +122,11 @@ def chinese_without_spaces_aql(query, query_param) -> SearchQueryAql:
     )
 
 
-def author_aql(query, query_param) -> SearchQueryAql:
+def author_aql(query_param) -> SearchQueryAql:
     aql_condition_part = author_filter_aql_condition_part()
     search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
     params = {
-        'query': query.query_string[len(constant.CMD_IN):].lower(),
+        'query': query_param['query'][len(constant.CMD_IN):].lower(),
         'lang': query_param['lang']
     }
     return SearchQueryAql(
@@ -136,11 +136,15 @@ def author_aql(query, query_param) -> SearchQueryAql:
     )
 
 
-def volpage_aql(matchpartial, query, query_param, selected_languages) -> SearchQueryAql:
-    aql_condition_part = general_aql_condition_part(matchpartial, query.query_string, selected_languages)
-    search_aql = volpage_filter_search_aql(query)
+def volpage_aql(query_param) -> SearchQueryAql:
+    aql_condition_part = general_aql_condition_part(
+        query_param['matchpartial'],
+        query_param['query'],
+        query_param['selected_languages'],
+    )
+    search_aql = volpage_filter_search_aql(query_param['query'])
     params = {
-        'query': volpage_reference(query.query_string),
+        'query': volpage_reference(query_param['query']),
         'lang': query_param['lang']
     }
     return SearchQueryAql(
@@ -150,11 +154,15 @@ def volpage_aql(matchpartial, query, query_param, selected_languages) -> SearchQ
     )
 
 
-def reference_aql(matchpartial, query, query_param, selected_languages) -> SearchQueryAql:
-    aql_condition_part = general_aql_condition_part(matchpartial, query.query_string, selected_languages)
+def reference_aql(query_param) -> SearchQueryAql:
+    aql_condition_part = general_aql_condition_part(
+        query_param['matchpartial'],
+        query_param['query'],
+        query_param['selected_languages'],
+    )
     search_aql = reference_filter_search_aql()
     params = {
-        'query': query.query_string[len(constant.CMD_REFERENCE):].strip(),
+        'query': query_param['query'][len(constant.CMD_REFERENCE):].strip(),
         'lang': query_param['lang']
     }
     return SearchQueryAql(
@@ -164,11 +172,11 @@ def reference_aql(matchpartial, query, query_param, selected_languages) -> Searc
     )
 
 
-def chinese_multi_keyword_with_and_aql(query, query_param) -> SearchQueryAql:
+def chinese_multi_keyword_with_and_aql(query_param) -> SearchQueryAql:
     keywords = query_param['query'].split(constant.OPERATOR_AND)
     aql_condition_part = and_operator_aql_condition_part(keywords)
     search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-    params = {'query': query.query_string, 'lang': query_param['lang']}
+    params = {'query': query_param['query'], 'lang': query_param['lang']}
     return SearchQueryAql(
         search_aql=search_aql,
         aql_condition_part=aql_condition_part,
@@ -176,11 +184,11 @@ def chinese_multi_keyword_with_and_aql(query, query_param) -> SearchQueryAql:
     )
 
 
-def chinese_multi_keyword_without_and(query, query_param) -> SearchQueryAql:
+def chinese_multi_keyword_without_and(query_param) -> SearchQueryAql:
     keywords = query_param['query'].split(' ')
     aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
     search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-    params = {'query': query.query_string, 'lang': query_param['lang']}
+    params = {'query': query_param['query'], 'lang': query_param['lang']}
     return SearchQueryAql(
         search_aql=search_aql,
         aql_condition_part=aql_condition_part,
@@ -188,11 +196,11 @@ def chinese_multi_keyword_without_and(query, query_param) -> SearchQueryAql:
     )
 
 
-def with_or_but_not_langauge_aql(query, query_param) -> SearchQueryAql:
+def with_or_but_not_langauge_aql(query_param) -> SearchQueryAql:
     keywords = query_param['query'].split(constant.OPERATOR_OR)
     aql_condition_part = multi_keyword_aql_condition_part(keywords, query_param)
     search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-    params = {'query': query.query_string, 'lang': query_param['lang']}
+    params = {'query': query_param['query'], 'lang': query_param['lang']}
     return SearchQueryAql(
         search_aql=search_aql,
         aql_condition_part=aql_condition_part,
@@ -200,10 +208,10 @@ def with_or_but_not_langauge_aql(query, query_param) -> SearchQueryAql:
     )
 
 
-def collection_aql(query, query_param) -> SearchQueryAql:
+def collection_aql(query_param) -> SearchQueryAql:
     aql_condition_part = collection_filter_aql_condition_part()
     search_aql = language_search_aql(aql_condition_part, query_param)
-    params = {'query': query.query_string, 'lang': query_param['lang']}
+    params = {'query': query_param['query'], 'lang': query_param['lang']}
     return SearchQueryAql(
         search_aql=search_aql,
         aql_condition_part=aql_condition_part,
@@ -211,11 +219,11 @@ def collection_aql(query, query_param) -> SearchQueryAql:
     )
 
 
-def title_aql(query, query_param) -> SearchQueryAql:
+def title_aql(query_param) -> SearchQueryAql:
     aql_condition_part = title_filter_aql_condition_part()
     search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
     params = {
-        'query': query.query_string[len(constant.CMD_TITLE):],
+        'query': query_param['query'][len(constant.CMD_TITLE):],
         'lang': query_param['lang']
     }
     return SearchQueryAql(
@@ -225,8 +233,12 @@ def title_aql(query, query_param) -> SearchQueryAql:
     )
 
 
-def list_authors_aql(matchpartial, query, query_param, selected_languages) -> SearchQueryAql:
-    aql_condition_part = general_aql_condition_part(matchpartial, query.query_string, selected_languages)
+def list_authors_aql(query_param) -> SearchQueryAql:
+    aql_condition_part = general_aql_condition_part(
+        query_param['matchpartial'],
+        query_param['query'],
+        query_param['selected_languages'],
+    )
     search_aql = LIST_AUTHORS
     params = {'query': '', 'lang': query_param['selected_languages']}
     return SearchQueryAql(
@@ -236,11 +248,15 @@ def list_authors_aql(matchpartial, query, query_param, selected_languages) -> Se
     )
 
 
-def list_language_aql(matchpartial, query, query_param, selected_languages) -> SearchQueryAql:
-    aql_condition_part = general_aql_condition_part(matchpartial, query.query_string, selected_languages)
+def list_language_aql(query_param) -> SearchQueryAql:
+    aql_condition_part = general_aql_condition_part(
+        query_param['matchpartial'],
+        query_param['query'],
+        query_param['selected_languages'],
+    )
     search_aql = list_language_search_aql()
     params = {
-        'query': query.query_string,
+        'query': query_param['query'],
         'lang': list_language_lang_bind_param(query_param),
     }
     return SearchQueryAql(
@@ -250,10 +266,10 @@ def list_language_aql(matchpartial, query, query_param, selected_languages) -> S
     )
 
 
-def language_aql(query, query_param) -> SearchQueryAql:
-    aql_condition_part = lang_filter_aql_condition_part(query, query_param)
+def language_aql(query_param) -> SearchQueryAql:
+    aql_condition_part = lang_filter_aql_condition_part(query_param)
     search_aql = unsorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-    params = {'query': query.query_string, 'lang': query_param['lang']}
+    params = {'query': query_param['query'], 'lang': query_param['lang']}
     return SearchQueryAql(
         search_aql=search_aql,
         aql_condition_part=aql_condition_part,
@@ -261,10 +277,10 @@ def language_aql(query, query_param) -> SearchQueryAql:
     )
 
 
-def general_aql(matchpartial, query, query_param, selected_languages) -> SearchQueryAql:
-    aql_condition_part = general_aql_condition_part(matchpartial, query.query_string, selected_languages)
+def general_aql(query_param) -> SearchQueryAql:
+    aql_condition_part = general_aql_condition_part(query_param['matchpartial'], query_param['query'], query_param['selected_languages'])
     search_aql = sorted_search_aql(aql_condition_part, query_param['limit'], query_param['offset'])
-    params = {'query': query.query_string, 'lang': query_param['lang']}
+    params = {'query': query_param['query'], 'lang': query_param['lang']}
     return SearchQueryAql(
         search_aql=search_aql,
         aql_condition_part=aql_condition_part,
