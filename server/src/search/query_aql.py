@@ -34,11 +34,11 @@ def construct_search_query_aql(
         query_param,
         selected_languages
 ):
-    aql = search_query_aql(query_param, matchpartial, selected_languages)
+    aql = search_query_aql(query_param)
     return aql.aql_condition_part, aql.bind_param, aql.search_aql
 
 
-def search_query_aql(query_param, matchpartial, selected_languages) -> SearchQueryAql:
+def search_query_aql(query_param) -> SearchQueryAql:
     query = Query(query_param['query'])
 
     match query.query_type():
