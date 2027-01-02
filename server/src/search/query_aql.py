@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from unidecode import unidecode
@@ -34,48 +35,31 @@ def construct_search_query_aql(
         query_param,
         selected_languages
 ):
-    aql = search_query_aql(query_param)
+    query = Query(query_param['query'])
+    aql = route_query(query.query_type(), query_param)
     return aql.aql_condition_part, aql.bind_param, aql.search_aql
 
 
-def search_query_aql(query_param) -> SearchQueryAql:
-    query = Query(query_param['query'])
-
-    match query.query_type():
-        case QueryType.IS_COMPLEX:
-            return complex_query_aql(query_param)
-        case QueryType.CONTAINS_ONLY_NOT:
-            return contains_only_not_aql(query_param)
-        case QueryType.CONTAINS_AND:
-            return contains_and_aql(query_param)
-        case QueryType.IS_CHINESE_WITHOUT_SPACES:
-            return chinese_without_spaces_aql(query_param)
-        case QueryType.HAS_BY_FILTER:
-            return author_aql(query_param)
-        case QueryType.IS_VOLPAGE:
-            return volpage_aql(query_param)
-        case QueryType.IS_REFERENCE:
-            return reference_aql(query_param)
-        case QueryType.IS_CHINESE_WITH_SPACES_WITH_AND:
-            return chinese_multi_keyword_with_and_aql(query_param)
-        case QueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND:
-            return chinese_multi_keyword_without_and(query_param)
-        case QueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND:
-            return with_or_but_not_langauge_aql(query_param)
-        case QueryType.HAS_IN_FILTER:
-            return collection_aql(query_param)
-        case QueryType.IS_TITLE:
-            return title_aql(query_param)
-        case QueryType.IS_LIST_AUTHORS:
-            return list_authors_aql(query_param)
-        case QueryType.IS_LIST_LANGUAGE:
-            return list_language_aql(query_param)
-        case QueryType.IS_LANGUAGE:
-            return language_aql(query_param)
-        case QueryType.GENERAL:
-            return general_aql(query_param)
-        case _:
-            raise Exception('Unknown QueryType')
+def route_query(query_type: QueryType, query_param: dict) -> SearchQueryAql:
+    routes: dict[QueryType, Callable[[dict], SearchQueryAql]] = {
+        QueryType.IS_COMPLEX: complex_query_aql,
+        QueryType.CONTAINS_ONLY_NOT: contains_only_not_aql,
+        QueryType.CONTAINS_AND: contains_and_aql,
+        QueryType.IS_CHINESE_WITHOUT_SPACES: chinese_without_spaces_aql,
+        QueryType.HAS_BY_FILTER: author_aql,
+        QueryType.IS_VOLPAGE: volpage_aql,
+        QueryType.IS_REFERENCE: reference_aql,
+        QueryType.IS_CHINESE_WITH_SPACES_WITH_AND: chinese_multi_keyword_with_and_aql,
+        QueryType.IS_CHINESE_WITH_SPACES_WITHOUT_AND: chinese_multi_keyword_without_and,
+        QueryType.HAS_OR_BUT_NOT_LANGUAGE_COMMAND: with_or_but_not_langauge_aql,
+        QueryType.HAS_IN_FILTER: collection_aql,
+        QueryType.IS_TITLE: title_aql,
+        QueryType.IS_LIST_AUTHORS: list_authors_aql,
+        QueryType.IS_LIST_LANGUAGE: list_language_aql,
+        QueryType.IS_LANGUAGE: language_aql,
+        QueryType.GENERAL: general_aql,
+    }
+    return routes[query_type](query_param)
 
 
 def complex_query_aql(query_param) -> SearchQueryAql:
